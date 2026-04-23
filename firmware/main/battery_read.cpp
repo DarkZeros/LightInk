@@ -18,8 +18,8 @@
 
 namespace {
 #if CONFIG_IDF_TARGET_ESP32
-constexpr auto kChannel = ADC_CHANNEL_6;
-static_assert(HW::kAdcPin == 34, "GPIO34 is ADC1 channel 6");
+constexpr auto kChannel = HW::kAdcPin == 34 ? ADC_CHANNEL_6 : ADC_CHANNEL_5;
+static_assert(HW::kAdcPin == 34 || HW::kAdcPin == 33, "ADC1 channels 6 and 5");
 
 // Battery mV for every kStep of the raw reading, at the low and the high rail: linear in
 // between, for the wake stub

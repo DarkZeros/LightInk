@@ -161,6 +161,8 @@ struct Tone {
 } // namespace
 
 void Speaker::play(std::span<const Note> pattern) {
+  if constexpr (HW::kSpeakerPin == uint8_t(-1))
+    return;
   Tone tone;
   Trace::speaker(pattern);
 
@@ -215,6 +217,8 @@ constexpr int16_t kMelody[] = {
 // Cancel is only checked between notes: each wake in the middle of a note glitches it
 // (light sleep exit and entry bend pitch and level for a few ms)
 void Speaker::tetris(const Cancel& cancel) {
+  if constexpr (HW::kSpeakerPin == uint8_t(-1))
+    return;
   Tone tone;
   constexpr int kWholeNote = 60'000 * 4 / kTempo; // In ms
 

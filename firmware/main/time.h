@@ -6,9 +6,14 @@
 
 #include <optional>
 
+#if CONFIG_RTC_CLK_SRC_INT_RC
+// Nominal 150 kHz, off by some % until the NTP syncs correct it
+constexpr static uint32_t kDefaultCalibration{3'495'253};
+#else
 // constexpr static uint32_t kDefaultCalibration{16'000'000};
 // -137ppm, based on tests, better starting point
 constexpr static uint32_t kDefaultCalibration{15'997'810};
+#endif
 
 struct TimeSync {
     timeval mTime;

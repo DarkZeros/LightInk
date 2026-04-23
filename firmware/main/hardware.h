@@ -15,6 +15,7 @@
 #endif
 
 enum class HW_chips {ESP_32, ESP_32_S3};
+enum class InputType {TOUCH, BUTTONS};
 
 // Original ESP32-PICO-D4 board based off from Watchy
 // there were 2 previous revisions with wrong wiring/touch/chip
@@ -22,6 +23,8 @@ enum class HW_chips {ESP_32, ESP_32_S3};
 struct HW_1 {
     constexpr static uint8_t kVersion = 1;
     constexpr static HW_chips kChipType = HW_chips::ESP_32;
+    constexpr static InputType kInputType = InputType::TOUCH;
+    constexpr static bool kFlipDisplay = true; // Default of the Flip 180 setting
     constexpr static bool kHasLowVoltage = true;
     constexpr static bool kVoltageSelectInverted = false;
     constexpr static bool kHasRadio = false;
@@ -184,6 +187,8 @@ struct HW_5 : public HW_4 {
 struct HW_10 {
     constexpr static uint8_t kVersion = 10;
     constexpr static HW_chips kChipType = HW_chips::ESP_32_S3;
+    constexpr static InputType kInputType = InputType::TOUCH;
+    constexpr static bool kFlipDisplay = true; // Default of the Flip 180 setting
     // Sadly the feature makes the SoC off...
     constexpr static bool kHasLowVoltage = false;
     constexpr static bool kVoltageSelectInverted = true /*false*/; // TEMPORARY
@@ -239,7 +244,31 @@ struct HW_10 {
     constexpr static uint8_t kVoltageSelectPin = 5;
 };
 
+// Watchy v1.0, partial support
+struct Watchy_1 : public HW_1 {
+    constexpr static bool kHasLowVoltage = false;
+    constexpr static InputType kInputType = InputType::BUTTONS;
+    constexpr static bool kFlipDisplay = false;
+
+    struct Buttons {
+        // Same order as Touch::PadNames. High when pressed // RTC required
+        constexpr static std::array<uint8_t, 4> Pins = {{4,32,25,26}};
+    };
+
+    constexpr static uint8_t kAdcPin = 33;
+    constexpr static uint8_t kLightPin = -1;
+    constexpr static uint8_t kSpeakerPin = -1;
+    constexpr static uint8_t kVibratorPin = 13;
+    constexpr static uint8_t kVoltageSelectPin = -1;
+
+    // Unused: RTC (PCF8563) interrupt on 27, I2C on 21 (SDA) and 22 (SCL)
+};
+
 #define CONCAT(a, b) a##b
 #define HW_TYPE(version) CONCAT(HW_, version)
 
+#if CONFIG_LIGHTINK_WATCHY
+using HW = Watchy_1;
+#else
 using HW = HW_TYPE(HW_VERSION);
+#endif

@@ -32,6 +32,7 @@ set(srcs
     power.cpp
     light.cpp
     touch.cpp
+    buttons.cpp
     speaker.cpp
     vibrator.cpp
     beep.cpp

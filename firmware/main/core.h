@@ -14,6 +14,7 @@
 #include "battery.h"
 #include "secrets.h"
 #include "touch.h"
+#include "buttons.h"
 #include "ui.h"
 #include "secrets.h"
 #include "time.h"
@@ -60,7 +61,8 @@ public:
     Radio mRadio;
     Display mDisplay;
     Gps mGps;
-    Touch mTouch;
+    // Touch pads or buttons, depends on the board
+    std::conditional_t<HW::kInputType == InputType::TOUCH, Touch, ButtonInput> mInput;
 
     const tmElements_t& mNow;
     std::optional<UI::Any> mUi; // Built when a menu is open, findUi(): not on the watchface

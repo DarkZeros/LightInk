@@ -1,0 +1,6 @@
+# Watchy v1.0, on top of sdkconfig.defaults:
+# idf.py -B build/watchy -D SDKCONFIG=build/watchy/sdkconfig -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.watchy" build
+CONFIG_LIGHTINK_WATCHY=y
+CONFIG_LIGHTINK_HW_VERSION=1
+# No 32 kHz clock on the RTC pads: the internal 150 kHz RC
+CONFIG_RTC_CLK_SRC_INT_RC=y

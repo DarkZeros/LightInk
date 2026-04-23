@@ -1,9 +1,18 @@
 menu "LightInk board"
 
+config LIGHTINK_WATCHY
+    bool "Watchy v1.0 instead of a LightInk board (partial support)"
+    depends on IDF_TARGET_ESP32
+    default n
+    help
+        Four buttons instead of touch pads and no external 32 kHz clock: build it with
+        sdkconfig.defaults.watchy.
+
 config LIGHTINK_HW_VERSION
     int "ESP32 board version (HW_n in main/hardware.h)"
     depends on IDF_TARGET_ESP32
     range 1 5
+    default 1 if LIGHTINK_WATCHY
     default 4
     help
         4 is the ESP32-PICO-D4 watch. 5 is the ESP32-PICO-V3 board, which also needs

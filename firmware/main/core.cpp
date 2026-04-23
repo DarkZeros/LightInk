@@ -155,7 +155,7 @@ Core::Core()
 }()}
 , mSpi{}
 , mDisplay{}
-, mTouch{kSettings.mTouch}
+, mInput{kSettings.mTouch}
 , mNow{mTime.getElements()}
 {
     // Location may have been obtained by other means (NTP), GPS is not needed anymore
@@ -203,8 +203,11 @@ Core::Core()
             && mBattery.mCurPercent >= kBootSyncMinBattery)
             bootSync();
         break;
-    case ESP_SLEEP_WAKEUP_EXT1: // LoRa packet, mRadio has read it
-        ESP_LOGD("lora", "ext1 wakeup");
+    case ESP_SLEEP_WAKEUP_EXT1: // LoRa packet, mRadio has read it. Or a button
+        if constexpr (HW::kInputType == InputType::BUTTONS)
+            handleTouch();
+        else
+            ESP_LOGD("lora", "ext1 wakeup");
         break;
     default: // First time boot!
         ESP_LOGD("", "boot %lu unkown wakeup reason %d", micros(), wakeup_reason);
@@ -224,7 +227,7 @@ Core::Core()
         kSettings.mWatchface.mLastDraw.mValid = false; // A full frame with the new settings
 
     // Re-set up the touch if settings have changed
-    mTouch.setUp(kSettings.mUi.mDepth < 0);
+    mInput.setUp(kSettings.mUi.mDepth < 0);
 
     // Beep conditions
     const bool hourUpdate = mNow.Minute == 0 && mNow.Second == 0 && wakeup_reason == ESP_SLEEP_WAKEUP_TIMER;
@@ -253,7 +256,7 @@ Core::Core()
 
     // Finish pending tasks, then setup touch
     finishTasks();
-    mTouch.enable();
+    mInput.enable();
 
     if constexpr (BatteryLog::kEnabled)
         BatteryLog::save(mTime.getTimeval().tv_sec);
@@ -352,7 +355,7 @@ Core::Core()
     // Who is setting this to ON manually ?? Display + LightSleep?
     esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_AUTO);
 
-    mTouch.clear(); // Clear the mask just before entering the sleep
+    mInput.clear(); // Clear the mask just before entering the sleep
 
     Trace::sleep();
     esp_deep_sleep_disable_rom_logging();
@@ -439,7 +442,7 @@ bool Core::runCancellable(std::string_view msg, std::function<void(const Cancel&
     // No polling loop here: waking every 50 ms costs power and each light sleep exit
     // and entry glitches a playing tone. The touch status latches, so the job's own
     // reads of cancel find a BACK press made while it slept
-    const Cancel cancel{[this, buttons]{ return (mTouch.poll() & buttons) != 0; }};
+    const Cancel cancel{[this, buttons]{ return (mInput.poll() & buttons) != 0; }};
     auto task = Task::run([&]{ job(cancel); });
     progress(msg);
     task.get();
@@ -468,8 +471,8 @@ void Core::ringAlarms() {
 
         const auto before = ui.mPopup;
         if (!alarm.silent()) {
-            mTouch.setUp(false); // Any button stops it, at the faster rate of the menus
-            mTouch.clear();
+            mInput.setUp(false); // Any button stops it, at the faster rate of the menus
+            mInput.clear();
             const bool stopped = runCancellable(msg, [&](const Cancel& cancel) { alarm.ring(cancel); },
                                                 Touch::BACK | Touch::MENU | Touch::UP | Touch::DOWN);
             mTime.readTime();
@@ -520,7 +523,7 @@ void Core::handleTouch() {
     kSettings.mTouchWatchDog = false;
 
     // Convert to what button was it
-    const Touch::Btn btn = Trace::touch(mTouch.readAndClear());
+    const Touch::Btn btn = Trace::touch(mInput.readAndClear());
     ESP_LOGD("parsed", "%d, %s", btn, std::string(magic_enum::enum_name(btn)).c_str());
 
     auto& ui = kSettings.mUi;

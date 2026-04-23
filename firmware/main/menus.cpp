@@ -64,7 +64,7 @@ Ble::Watch Core::bleWatch() const {
 }
 
 void Core::pairPhone() {
-  const Cancel cancel{[this]{ return (mTouch.poll() & Touch::BACK) != 0; }};
+  const Cancel cancel{[this]{ return (mInput.poll() & Touch::BACK) != 0; }};
   std::atomic<int32_t> code{-1};
   auto result = BleResult::Failed;
   auto job = Task::run([&]{
@@ -267,7 +267,7 @@ UI::Any Core::generateMenus() {
             }
           }
           mDisplay.writeAllAndRefresh();
-          if (mTouch.poll() != Touch::Btn::NONE)
+          if (mInput.poll() != Touch::Btn::NONE)
             break;
         }
         mDisplay.setRefreshMode(oldMode);

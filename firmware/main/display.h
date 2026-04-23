@@ -29,7 +29,7 @@ struct DisplaySettings {
   // Settings that can be changed
   bool mInvert {false};
   bool mDarkBorder {false};
-  bool mFlip {true}; // Rotated 180 degrees
+  bool mFlip {HW::kFlipDisplay}; // Rotated 180 degrees
   DisplayMode mMenuLut {FAST};
   DisplayMode mWatchLut {FAST};
 };

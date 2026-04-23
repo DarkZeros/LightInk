@@ -6,6 +6,7 @@
 #include <magic_enum.hpp>
 
 #include "hardware.h"
+#include "input.h"
 
 #include "esp_attr.h"
 #include "hal/touch_sensor_ll.h"
@@ -55,32 +56,23 @@ struct TouchSettings {
   std::optional<Setup> mSetup{};
 };
 
-class Touch {
+class Touch : public InputInterface {
 private:
     TouchSettings& mSettings;
 public:
     explicit Touch(TouchSettings& settings);
 
     void initialize();
-    void setUp(bool onlyMenuLight);
+    void setUp(bool onlyMenuLight) override;
 
-    enum Btn {
-        NONE = 0,
-        DOWN = 0b0001,
-        UP   = 0b0010,
-        MENU = 0b0100,
-        BACK = 0b1000,
-        // Alias
-        LIGHT = BACK,
-    };
-    std::vector<uint16_t> readAll() const;
-    Btn read() const; // The press that woke us
-    void clear() const;
-    Btn readAndClear() const;
-    Btn poll() const; // Presses since the last clear, for use while awake. Also clears
+    std::vector<uint16_t> readAll() const override;
+    Btn read() const override;
+    void clear() const override;
+    Btn readAndClear() const override;
+    Btn poll() const override;
 
-    void enable() const;
-    void disable() const;
+    void enable() const override;
+    void disable() const override;
 
     // While one is alive the pads are measured only by measureNow(), not by the touch
     // FSM timer. On the PICO-D4 each FSM measurement stalls RC_FAST for up to ~0.1 ms,
