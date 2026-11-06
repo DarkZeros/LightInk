@@ -30,6 +30,7 @@ Other useful `idf.py` commands: `idf.py build`, `idf.py flash`, `idf.py monitor`
 
 - Two targets: **esp32** (boards v1–v5, picked by `CONFIG_LIGHTINK_HW_VERSION`, default 4) and **esp32s3** (v10). The v4 and v5 boards are the primary ones: decide size, speed and power on them. The S3 has to keep building, but it isn't a production target. Per-target defaults live in `sdkconfig.defaults.esp32` / `sdkconfig.defaults.esp32s3`; the active config is `sdkconfig` (gitignored, regenerated).
 - The V5 board (ESP32-PICO-V3, chip v3.0) builds with the `sdkconfig.defaults.v5` overlay, in its own build dir: `idf.py -B build/v5 -D SDKCONFIG=build/v5/sdkconfig -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.v5" build`.
+- The esp32 runs FreeRTOS on a single core (`CONFIG_FREERTOS_UNICORE` in `sdkconfig.defaults.esp32`), the S3 on both.
 - Partition table is custom (`partitions.csv`): two 1.5M OTA slots and no factory, `ota_0` boots when `otadata` is blank.
 - `main/secrets.cpp` is **gitignored** — it defines `kWifiNetworks` and `kSignals` (declared in `main/secrets.h`) and holds the real WiFi passwords and radio codes. `main/CMakeLists.txt` creates it from the tracked `main/secrets.default.cpp` (placeholders) when it is missing and never overwrites it. When `secrets.h` changes, update `secrets.default.cpp` in the same commit: it is not compiled once a local `secrets.cpp` exists.
 
