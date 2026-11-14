@@ -20,7 +20,7 @@ struct HW_1 {
     constexpr static HW_chips kChipType = HW_chips::ESP_32;
     constexpr static bool kHasLowVoltage = true;
     constexpr static bool kVoltageSelectInverted = false;
-    constexpr static bool kHasLora = false;
+    constexpr static bool kHasRadio = false;
     constexpr static bool kHasGps = false;
     constexpr static bool kHasDisplayBusyWake = false;
 
@@ -79,7 +79,7 @@ struct HW_2 : public HW_1 {
 //       since it didn´t fit on a small case
 struct HW_3 : public HW_2 {
     constexpr static uint8_t kVersion = 3;
-    constexpr static bool kHasLora = true;
+    constexpr static bool kHasRadio = true;
     constexpr static bool kHasGps = true;
     constexpr static bool kHasDisplayBusyWake = true;
 
@@ -119,7 +119,7 @@ struct HW_3 : public HW_2 {
 // Minor changes to accomodate HW_3 issues into a smaller board
 struct HW_4 : public HW_3 {
     constexpr static uint8_t kVersion = 4;
-    // constexpr static bool kHasLora = false;
+    // constexpr static bool kHasRadio = false;
     // constexpr static bool kHasGps = false;
     // constexpr static bool kHasDisplayBusyWake = false;
     // constexpr static bool kHasLowVoltage = false;
@@ -145,7 +145,7 @@ struct HW_10 {
     // Sadly the feature makes the SoC off...
     constexpr static bool kHasLowVoltage = false;
     constexpr static bool kVoltageSelectInverted = true /*false*/; // TEMPORARY
-    constexpr static bool kHasLora = true;
+    constexpr static bool kHasRadio = true;
     constexpr static bool kHasGps = true;
     constexpr static bool kHasDisplayBusyWake = true;
 
