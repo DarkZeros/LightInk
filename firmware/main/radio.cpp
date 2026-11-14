@@ -1,15 +1,24 @@
 #include "driver/gpio.h"
 #include "driver/rtc_io.h"
+#include "esp_sleep.h"
+#include "esp_system.h"
 
 #include "radio.h"
 #include "power.h"
 
 namespace {
-  RTC_DATA_ATTR std::optional<SPISettings> kSpi;
-  RTC_DATA_ATTR std::optional<ArduinoHal> kHal;
-  RTC_DATA_ATTR std::optional<Module> kModule;
-  RTC_DATA_ATTR std::optional<SX1262> kRadio;
+  // The Module owns the HAL, SX1262 doesn't expose the Module
+  Module kModule(HW::Lora::Cs, HW::Lora::Dio1, HW::Lora::Res, HW::Lora::Busy, SPI,
+                 SPISettings(10'000'000, MSBFIRST, SPI_MODE0));
+  SX1262 kRadio(&kModule);
+
   RTC_DATA_ATTR bool kListening {false};
+
+  // The chip only takes its setup in standby: standby() wakes it up or stops a reception
+  int16_t beginLora() {
+    kRadio.standby();
+    return kRadio.begin(434.0, 125.0, 9, 7, 0x12, 10, 8, 0, false);
+  }
 }
 
 OOK::OOK(uint32_t bitUsDuration, float freq, int8_t minPower, int8_t maxPower)
@@ -17,14 +26,15 @@ OOK::OOK(uint32_t bitUsDuration, float freq, int8_t minPower, int8_t maxPower)
 , mMinPower(minPower)
 , mMaxPower(maxPower)
 {
-  if (!kRadio)
+  if constexpr (!HW::kHasRadio)
     return;
-  if (int16_t err = kRadio->beginFSK(freq, 4.8f, 5.f, 156.2f, mMinPower)) {
+  kRadio.standby(); // As beginLora()
+  if (int16_t err = kRadio.beginFSK(freq, 4.8f, 5.f, 156.2f, mMinPower)) {
     ESP_LOGE("Radio", "OOK error: %d", err);
   }
-  // kRadio->setFrequency(freq); // Initially set to correct freq already
-  kRadio->transmitDirect();
-  // kRadio->setOutputPower(mMinPower);  // Initially set to low
+  // kRadio.setFrequency(freq); // Initially set to correct freq already
+  kRadio.transmitDirect();
+  // kRadio.setOutputPower(mMinPower);  // Initially set to low
 }
 OOK::~OOK() {
   Radio::sleep();
@@ -48,27 +58,27 @@ void Signal::FixedWidthPWM::send() const {
 }
 
 int16_t OOK::setOutputPowerFast(int8_t power) {
-  if (auto state = kRadio->checkOutputPower(power, NULL))
+  if (auto state = kRadio.checkOutputPower(power, NULL))
     return state;
   const uint8_t data[] = { static_cast<uint8_t>(power), RADIOLIB_SX126X_PA_RAMP_10U };
-  return kModule->SPIwriteStream(RADIOLIB_SX126X_CMD_SET_TX_PARAMS, data, 2);
+  return kModule.SPIwriteStream(RADIOLIB_SX126X_CMD_SET_TX_PARAMS, data, 2);
 }
 
 template <typename F>
 void OOK::transmitBits(F&& forEachBit) {
-  if (!kRadio)
+  if constexpr (!HW::kHasRadio)
     return;
-  RadioLibTime_t start = kHal->micros();
+  RadioLibTime_t start = kModule.hal->micros();
   std::optional<bool> lastPower;
   forEachBit([&](bool bit) {
     if (bit != lastPower) {
       setOutputPowerFast(bit ? mMaxPower : mMinPower);
       lastPower = bit;
     }
-    kModule->waitForMicroseconds(start, mBitUsDuration);
+    kModule.waitForMicroseconds(start, mBitUsDuration);
     start += mBitUsDuration;
   });
-  kRadio->setOutputPower(mMinPower);
+  kRadio.setOutputPower(mMinPower);
 }
 void OOK::transmit(std::span<const uint8_t> seq) {
   transmitBits([&](auto emit) {
@@ -95,37 +105,41 @@ void OOK::transmit(Signal::Bits seq, Signal::Bits pattern0, Signal::Bits pattern
 
 
 Radio::Radio() {
-  if constexpr (!HW::kHasLora) {
+  if constexpr (!HW::kHasRadio) {
     return;
   }
-  if (!kRadio) {
-    // Construct the RadioLib objects just once in RTC mem
-    kSpi.emplace(10'000'000, MSBFIRST, SPI_MODE0);
-    kHal.emplace(SPI, *kSpi);
-    kModule.emplace(&kHal.value(), HW::Lora::Cs, HW::Lora::Dio1, HW::Lora::Res, HW::Lora::Busy);
-    kRadio.emplace(&kModule.value());
-    // kRadio->XTAL = false; // It is false in the module used
-    kRadio->begin(434.0, 125.0, 9, 7, 0x12, 10, 8, 0, false);
-    sleep();
-  } else {
-    kHal->pinMode(kModule->getIrq(), kHal->GpioModeInput);
-    kHal->pinMode(kModule->getGpio(), kHal->GpioModeInput);
-    kModule->init();
-  }
+  kRadio.resetOnStartup = false; // Keeps a received packet
+  // Only begin() sets it, standby() and sleep() send no opcode at the default of 0 bits
+  kModule.spiConfig.widths[RADIOLIB_MODULE_SPI_WIDTH_CMD] = Module::BITS_8;
+
+  // CS is held high in deep sleep: drive it high before releasing the hold
+  kModule.hal->pinMode(kModule.getIrq(), kModule.hal->GpioModeInput);
+  kModule.hal->pinMode(kModule.getGpio(), kModule.hal->GpioModeInput);
+  kModule.init();
   Power::hold((gpio_num_t)HW::Lora::Cs, false);
+
+  // Not a deep sleep wake: the chip may be in any state
+  if (esp_reset_reason() != ESP_RST_DEEPSLEEP) {
+    sleep();
+    return;
+  }
+
+  // DIO1 (RxDone) woke us
+  if (kListening && (esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_EXT1)))
+    readLoraPck();
 }
 
 void Radio::startReceive()
 {
-  if (!kRadio)
+  if constexpr (!HW::kHasRadio)
     return;
 
   // ESP_LOGE("lora", "listening");
 
-  // If we did a deep sleep, we need to call again begin() to reset the module
-  kRadio->begin(434.0, 125.0, 9, 7, 0x12, 10, 8, 0, false);
+  // Cold sleep loses the setup
+  beginLora();
 
-  kRadio->startReceive(); // 4.65mA @ 3.3V
+  kRadio.startReceive(); // 4.65mA @ 3.3V
   kListening = true;
 }
 
@@ -143,28 +157,30 @@ void Radio::sendSignal(const Signal::Sequence& seq) {
 
 void Radio::sleep()
 {
-  if (!kRadio)
+  if constexpr (!HW::kHasRadio)
     return;
 
-  kRadio->sleep(false); // ~0.3 uA @ 3.3V
-  // kRadio->sleep(); // ~0.7 uA @3.3V
+  kRadio.standby(); // SetSleep is only taken in standby
+  kRadio.sleep(false); // ~0.3 uA @ 3.3V
+  // kRadio.sleep(); // ~0.7 uA @3.3V
   kListening = false;
 }
 
 void Radio::readLoraPck() {
-  if (!kRadio)
-    return;
+  kRadio.standby(); // A new packet would overwrite this one
 
+  // Read before begin(): it clears the IRQ flags, which hold the CRC result
   String data;
-  auto status = kRadio->readData(data);
-  if (status != RADIOLIB_ERR_NONE) {
+  if (int16_t status = kRadio.readData(data)) {
     ESP_LOGE("Radio", "receive error: %d", status);
   } else {
-    // Fill the rest of parameters
     mPck = Radio::Pck{.mData = data.c_str(),
-                     .mSNR = kRadio->getSNR(),
-                     .mRSSI = kRadio->getRSSI(),
-                     .mFreqError = kRadio->getFrequencyError()};
+                      .mSNR = kRadio.getSNR(),
+                      .mRSSI = kRadio.getRSSI(),
+                      .mFreqError = NAN};
+    // getFrequencyError() needs the bandwidth begin() sets
+    if (beginLora() == RADIOLIB_ERR_NONE)
+      mPck->mFreqError = kRadio.getFrequencyError();
   }
   sleep();
 }

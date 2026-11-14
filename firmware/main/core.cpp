@@ -146,9 +146,8 @@ Core::Core()
         }
         kSettings.mTouchWatchDog = true;
         break;
-    case ESP_SLEEP_WAKEUP_EXT1: // Used for LoRa reception
+    case ESP_SLEEP_WAKEUP_EXT1: // LoRa packet, mRadio has read it
         ESP_LOGE("lora", "ext1 wakeup");
-        mRadio.readLoraPck();
         break;
     default: // First time boot!
         ESP_LOGE("", "boot %lu unkown wakeup reason %d", micros(), wakeup_reason);
@@ -242,7 +241,7 @@ Core::Core()
         firstMinutesSleep -= nextPartialWake - nextFullWake;
 
     // ESP_LOGE("", "nextFullWake %d firstMinutesSleep %d nextPartialWake %d", nextFullWake, firstMinutesSleep, nextPartialWake);
-    if constexpr (HW::kHasLora) {
+    if constexpr (HW::kHasRadio) {
         if (Radio::isListening())
             esp_sleep_enable_ext1_wakeup(1ULL << HW::Lora::Dio1, ESP_EXT1_WAKEUP_ANY_HIGH);
         // Hold some pins to some values to avoid leaking current
@@ -270,7 +269,7 @@ Core::Core()
                 rtc_gpio_set_direction(busy, RTC_GPIO_MODE_INPUT_ONLY);
                 Power::hold(busy, true);
                 kDSState.busyWakePin = BIT(rtc_io_number_get(busy));
-                kDSState.radioWakePin = HW::kHasLora && Radio::isListening()
+                kDSState.radioWakePin = HW::kHasRadio && Radio::isListening()
                     ? BIT(rtc_io_number_get((gpio_num_t)HW::Lora::Dio1)) : 0;
             }
             esp_set_deep_sleep_wake_stub(&wake_stub_deepsleep);

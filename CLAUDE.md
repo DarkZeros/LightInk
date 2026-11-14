@@ -55,7 +55,7 @@ To update the clock every minute without a full ESP32 boot (~1ms of CPU on-time)
 
 ### Hardware abstraction — `main/hardware.h`
 
-All board revisions (v1–v4 ESP32, v10 ESP32-S3) are `constexpr struct`s (`HW_1`..`HW_10`) selected at compile time via `HW_VERSION` (derived from the IDF target). Pin assignments and capability flags (`kHasLora`, `kHasGps`, `kHasDisplayBusyWake`, `kHasLowVoltage`, ...) are `constexpr`, so board-specific code is guarded with `if constexpr (HW::kHasGps)` etc. and compiled away for boards that lack the feature. Use `HW::` and these flags rather than hardcoding pins or `#ifdef`s.
+All board revisions (v1–v4 ESP32, v10 ESP32-S3) are `constexpr struct`s (`HW_1`..`HW_10`) selected at compile time via `HW_VERSION` (derived from the IDF target). Pin assignments and capability flags (`kHasRadio`, `kHasGps`, `kHasDisplayBusyWake`, `kHasLowVoltage`, ...) are `constexpr`, so board-specific code is guarded with `if constexpr (HW::kHasGps)` etc. and compiled away for boards that lack the feature. Use `HW::` and these flags rather than hardcoding pins or `#ifdef`s.
 
 ### Subsystems (one class each, all owned by `Core`)
 

@@ -78,6 +78,7 @@ public:
     float mFreqError;
   };
 
+  // The packet that woke us, read by the constructor
   std::optional<Pck> mPck;
 
   Radio();
@@ -89,6 +90,8 @@ public:
   static void sendSignal(const Signal::Sequence& seq);
 
   bool sendLoraPck(const std::string& pck);
+
+private:
   void readLoraPck();
 };
 
