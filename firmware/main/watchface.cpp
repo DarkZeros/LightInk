@@ -8,33 +8,45 @@ void Watchface::updateCache() {
   if (cache.mDone && watch.mType == cache.mType)
     return; // Cache is valid!
   
-  auto fillCache = [&](Rect& r, uint8_t* data, bool units, size_t len){
-    // Render all the cache elements, the spacing of elements is given by the Rect
-    r = units ? rectU() : rectD();
-    // Clear the area!
-    // mDisplay.fillRect(r.x, r.y, r.w, r.h, 0);
-    mDisplay.alignRect(r);
-    auto size = r.size();
-    if (size > kMaxWatchfaceStorage) {
-      ESP_LOGE("Watchface", "outofbounds cache %d > %d", size, kMaxWatchfaceStorage);
-    }
-    for (auto d=0; d<len; d++) {
-      units ? drawU(d) : drawD(d);
-      // Copy the area to the cache
-      for(auto y=0; y<r.h; y++) {
-        memcpy(
-          data + size * d + y * r.w / 8,
-          mDisplay.buffer + r.x/8 + (y + r.y) * mDisplay.WB_BITMAP,
-          r.w / 8);
-      }
-      // Clear the area! // TODO optimize
-      // mDisplay.fillRect(r.x, r.y, r.w, r.h, 0);
-      mDisplay.fillScreen(0);
-      // mDisplay.setTextColor(0);
-    }
+  // Copies a drawn digit's area out of the buffer and clears it
+  auto grab = [&](const Rect& r, uint8_t* out) {
+    for (auto y = 0; y < r.h; y++)
+      memcpy(out + y * r.w / 8, mDisplay.buffer + r.x / 8 + (y + r.y) * mDisplay.WB_BITMAP, r.w / 8);
+    mDisplay.fillScreen(0);
   };
-  fillCache(cache.mUnits.coord, cache.mUnits.data, true, 10);
-  fillCache(cache.mDecimal.coord, cache.mDecimal.data, false, 6);
+
+  // The tens show the units glyphs moved by the difference of the rects: tens pixel x
+  // is units pixel x + move. Find where the aligned tens area starts in a units row
+  auto units = rectU(), decimal = rectD();
+  const int move = units.x - decimal.x;
+  mDisplay.alignRect(units);
+  mDisplay.alignRect(decimal);
+  int bit = decimal.x + move - units.x;
+  if (units.size() > kMaxWatchfaceStorage || units.h != decimal.h || bit < 0 ||
+      bit / 8 + decimal.w / 8 > units.w / 8) {
+    ESP_LOGE("Watchface", "digits don't fit the cache: units %d B, tens %d B at bit %d",
+             units.size(), decimal.size(), bit);
+    units = decimal = {};
+    bit = 0;
+  }
+  cache.mUnits = units;
+  cache.mDecimal = decimal;
+  cache.mDecimalBit = bit;
+
+  for (auto d = 0; d < 10; d++) {
+    drawU(d);
+    grab(units, cache.mGlyphs + units.size() * d);
+  }
+
+  // Check the face keeps the rule at drawU(): the tens bytes must be what drawD() draws
+  alignas(4) uint8_t drawn[kMaxWatchfaceStorage], made[kMaxWatchfaceStorage];
+  for (auto d = 0; d < 6; d++) {
+    drawD(d);
+    grab(decimal, drawn);
+    cache.decimal(d, made);
+    if (memcmp(drawn, made, decimal.size()))
+      ESP_LOGE("Watchface", "tens %d is not the units glyph moved", d);
+  }
 
   cache.mDone = true;
   cache.mType = watch.mType;
@@ -66,23 +78,23 @@ void Watchface::draw() {
       );
   };
 
+  // The tens bytes are made from the units glyphs, once per draw
+  const auto& cache = mSettings.mWatchface.mCache;
+  alignas(4) uint8_t decimal[kMaxWatchfaceStorage];
+  if (needUpdateD)
+    cache.decimal(mNow.Minute / 10, decimal);
+
   auto copyMinutesD = [&]() {
-    if (needUpdateD) {
-      const auto& dec = mSettings.mWatchface.mCache.mDecimal;
-      copyCache2Display(dec.data + dec.coord.size() * (mNow.Minute / 10), dec.coord);
-    }
+    if (needUpdateD)
+      copyCache2Display(decimal, cache.mDecimal);
   };
   auto copyMinutesU = [&]() {
-    if (needUpdateU) {
-      const auto& units = mSettings.mWatchface.mCache.mUnits;
-      copyCache2Display(units.data + units.coord.size() * (mNow.Minute % 10), units.coord);
-    }
+    if (needUpdateU)
+      copyCache2Display(cache.units(mNow.Minute % 10), cache.mUnits);
   };
   auto copyMinutes2Buffer = [&]() {
-    const auto& dec = mSettings.mWatchface.mCache.mDecimal;
-    copyCache2Buffer(dec.data + dec.coord.size() * (mNow.Minute / 10), dec.coord);
-    const auto& units = mSettings.mWatchface.mCache.mUnits;
-    copyCache2Buffer(units.data + units.coord.size() * (mNow.Minute % 10), units.coord);
+    copyCache2Buffer(decimal, cache.mDecimal);
+    copyCache2Buffer(cache.units(mNow.Minute % 10), cache.mUnits);
   };
 
   // Common components

@@ -70,6 +70,15 @@ void RTC_IRAM_ATTR advanceMinutes(uint32_t minus) {
   esp_wake_stub_set_wakeup_time(minutes * 60'000'000 - minus);
 }
 
+// Tens digit d, its bytes made from the units glyphs (one copy of that loop in RTC)
+static void RTC_IRAM_ATTR __attribute__((noinline)) writeDecimal(uint8_t d) {
+  const auto& cache = kSettings.mWatchface.mCache;
+  const auto& r = cache.mDecimal;
+  alignas(4) uint8_t decimal[kMaxWatchfaceStorage];
+  cache.decimal(d, decimal);
+  uSpi::writeArea(decimal, r.x, r.y, r.w, r.h);
+}
+
 // wake up stub function stored in RTC memory
 void RTC_IRAM_ATTR wake_stub_deepsleep(void)
 {
@@ -117,8 +126,7 @@ void RTC_IRAM_ATTR wake_stub_deepsleep(void)
 
     if (kDSState.redrawDec) {
       kDSState.redrawDec = false;
-      const auto& dec = kSettings.mWatchface.mCache.mDecimal;
-      uSpi::writeArea(dec.data + dec.coord.size()*kSettings.mWatchface.mLastDraw.mMinuteD, dec.coord.x, dec.coord.y, dec.coord.w, dec.coord.h);
+      writeDecimal(kSettings.mWatchface.mLastDraw.mMinuteD);
     }
 
     // Set display to sleep and then we turn off the GPIOs / advance minutes and go to sleep as well
@@ -192,16 +200,15 @@ void RTC_IRAM_ATTR wake_stub_deepsleep(void)
   uSpi::init();
   if (u != last.mMinuteU[0]) {
     // Write minute U
-    const auto& uni = kSettings.mWatchface.mCache.mUnits;
-    uSpi::writeArea(uni.data + uni.coord.size()*u, uni.coord.x, uni.coord.y, uni.coord.w, uni.coord.h);
+    const auto& r = kSettings.mWatchface.mCache.mUnits;
+    uSpi::writeArea(kSettings.mWatchface.mCache.mGlyphs + r.size() * u, r.x, r.y, r.w, r.h);
     last.mMinuteU[0] = last.mMinuteU[1];
     last.mMinuteU[1] = u;
   }
   if (d != last.mMinuteD) {
     // Write minute D + repeat it in the display hibernate: the refresh swaps the RAM
     // buffers, so the front buffer must get it again or the next partial would revert it (T04-T09)
-    const auto& dec = kSettings.mWatchface.mCache.mDecimal;
-    uSpi::writeArea(dec.data + dec.coord.size()*d, dec.coord.x, dec.coord.y, dec.coord.w, dec.coord.h);
+    writeDecimal(d);
     last.mMinuteD = d;
     kDSState.redrawDec = true;
   }
