@@ -1,4 +1,6 @@
 
+#include <cstring>
+
 #include <fmt/format.h>
 
 #include "driver/rtc_io.h"
@@ -32,6 +34,25 @@ static esp_sleep_wakeup_cause_t wakeupCause() {
             return cause;
     }
     return ESP_SLEEP_WAKEUP_UNDEFINED;
+}
+
+// On a cold boot, says why the watch was reset before what the boot shows
+static void showResetCause() {
+    char cause[24];
+    switch (const auto reason = esp_reset_reason()) {
+    case ESP_RST_PANIC: std::strcpy(cause, "crash"); break;
+    case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: std::strcpy(cause, "watchdog"); break;
+    case ESP_RST_BROWNOUT: std::strcpy(cause, "brownout"); break;
+    case ESP_RST_POWERON: std::strcpy(cause, "power on"); break; // A drained battery too
+    case ESP_RST_SW: std::strcpy(cause, "restart"); break;
+    default: std::snprintf(cause, sizeof(cause), "reason %d", int(reason)); break;
+    }
+    ESP_LOGE("boot", "Reset due to %s", cause);
+    auto& ui = kSettings.mUi;
+    char msg[128]; // popup() keeps what fits
+    std::snprintf(msg, sizeof(msg), "Reset due to\n%s%s%s", cause, ui.mPopup ? "\n" : "",
+                  ui.mPopup ? ui.mPopup->data() : "");
+    ui.popup(msg);
 }
 
 auto wakeup_reason = Trace::wakeCause(wakeupCause());
@@ -151,6 +172,7 @@ Core::Core()
         break;
     default: // First time boot!
         ESP_LOGE("", "boot %lu unkown wakeup reason %d", micros(), wakeup_reason);
+        showResetCause();
         break;
     }
 
