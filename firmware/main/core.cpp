@@ -4,6 +4,7 @@
 #include <fmt/format.h>
 
 #include "driver/rtc_io.h"
+#include "esp32-hal.h"
 
 #include "core.h"
 #include "deep_sleep.h"
@@ -36,11 +37,49 @@ static esp_sleep_wakeup_cause_t wakeupCause() {
     return ESP_SLEEP_WAKEUP_UNDEFINED;
 }
 
+// Where the last crash happened: written by the panic handler, kept over its reset
+static RTC_NOINIT_ATTR struct {
+    uint32_t mMagic;
+    uint32_t mPc;
+    char mReason[24];
+    uint32_t mDepth;
+    uint32_t mBacktrace[8];
+} sCrash;
+constexpr uint32_t kCrashMagic = 0xC4A5'0001;
+
+// Installed before app_main(), a crash anywhere in the wake is recorded. Arduino calls it
+// through the esp_panic_handler wrap (main/CMakeLists.txt), the cache is on again by then
+[[maybe_unused]] static const bool sCrashHook = [] {
+    set_arduino_panic_handler([](arduino_panic_info_t* info, void*) {
+        sCrash.mPc = uint32_t(info->pc);
+        std::strncpy(sCrash.mReason, info->reason ? info->reason : "", sizeof(sCrash.mReason) - 1);
+        sCrash.mReason[sizeof(sCrash.mReason) - 1] = '\0';
+        sCrash.mDepth = std::min<uint32_t>(info->backtrace_len, std::size(sCrash.mBacktrace));
+        std::copy_n(info->backtrace, sCrash.mDepth, sCrash.mBacktrace);
+        sCrash.mMagic = kCrashMagic;
+    }, nullptr);
+    return true;
+}();
+
 // On a cold boot, says why the watch was reset before what the boot shows
 static void showResetCause() {
+    const bool recorded = sCrash.mMagic == kCrashMagic;
+    sCrash.mMagic = 0; // Shown once
     char cause[24];
     switch (const auto reason = esp_reset_reason()) {
-    case ESP_RST_PANIC: std::strcpy(cause, "crash"); break;
+    case ESP_RST_PANIC:
+        if (!recorded) {
+            std::strcpy(cause, "crash");
+            break;
+        }
+        // The PC for the popup, the backtrace for addr2line in the log
+        std::snprintf(cause, sizeof(cause), "crash %08lx", (unsigned long)sCrash.mPc);
+        char trace[sizeof(sCrash.mBacktrace) / 4 * 11 + 1];
+        trace[0] = '\0';
+        for (uint32_t i = 0, at = 0; i < sCrash.mDepth; i++)
+            at += std::snprintf(trace + at, sizeof(trace) - at, " 0x%08lx", (unsigned long)sCrash.mBacktrace[i]);
+        ESP_LOGE("boot", "Crash: %s, backtrace%s", sCrash.mReason, trace);
+        break;
     case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: std::strcpy(cause, "watchdog"); break;
     case ESP_RST_BROWNOUT: std::strcpy(cause, "brownout"); break;
     case ESP_RST_POWERON: std::strcpy(cause, "power on"); break; // A drained battery too

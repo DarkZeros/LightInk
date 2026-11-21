@@ -83,3 +83,7 @@ target_compile_options(${COMPONENT_TARGET} PRIVATE
 # for a code by every sync. The option has no Kconfig entry
 idf_component_get_property(bt_lib bt COMPONENT_LIB)
 target_compile_definitions(${bt_lib} PRIVATE MYNEWT_VAL_BLE_RESTART_PAIR=0)
+
+# Arduino's panic hook (set_arduino_panic_handler, the crash record in core.cpp) only runs
+# with this wrap, which its IDE builds add and the IDF component doesn't
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_panic_handler")
