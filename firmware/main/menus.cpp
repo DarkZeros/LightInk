@@ -5,6 +5,7 @@
 #include "hardware.h"
 #include "settings.h"
 #include "ble.h"
+#include "watchdog.h"
 
 #include <atomic>
 #include <cstdio>
@@ -273,6 +274,7 @@ UI::Any Core::generateMenus() {
         // mDisplay.setRefreshMode(DisplayMode::REPAIR);
         bool inverted = false;
         while (true) {
+          Watchdog::feed(); // Runs until a touch, a frame at a time
           mDisplay.setInverted(inverted = !inverted);
           // Write some random patterns
           for (int16_t y = 0; y < mDisplay.height(); y++) {

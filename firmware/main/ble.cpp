@@ -28,6 +28,7 @@
 #include "settings_table.h"
 #include "storage.h"
 #include "settings.h"
+#include "watchdog.h"
 
 extern "C" void ble_store_config_init(void);
 
@@ -200,6 +201,7 @@ private:
             const auto now = esp_timer_get_time();
             if (now >= end)
                 return false;
+            Watchdog::feed(); // Pairing and Sync now run past the wake limit, up to `end`
             const auto slice = std::min<int64_t>(end - now, 50'000);
             const auto got = xEventGroupWaitBits(mEvents, bits | kEvDisconnected, pdFALSE, pdFALSE,
                                                  pdMS_TO_TICKS(slice / 1000) + 1);

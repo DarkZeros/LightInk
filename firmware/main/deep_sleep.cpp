@@ -15,9 +15,8 @@
 
 // For touch detection and Light on/off
 #include "touch.h"
-// For WDT feeding
-#include "hal/wdt_hal.h"
-#include "hal/mwdt_periph.h"
+#include "hal/mwdt_ll.h"
+#include "watchdog.h"
 
 #include "hardware.h"
 #include "power.h"
@@ -43,28 +42,9 @@ void RTC_IRAM_ATTR turnOffGpio() {
   gpio_mode_input<HW::Display::Busy>();
 }
 
-void RTC_IRAM_ATTR feed_wdt() {
-  // More than 500ms it is better to reset the MWDT0
-  TIMERG0.wdtwprotect.wdt_wkey = TIMG_WDT_WKEY_VALUE;
-  TIMERG0.wdtfeed.wdt_feed = 1;
-  TIMERG0.wdtwprotect.wdt_wkey = 0;
-}
-
 #if (HW_VERSION >= 10)
 const RTC_DATA_ATTR rtc_io_desc_t descRes __attribute__((init_priority(101))) = rtc_io_desc[rtc_io_num_map[HW::Display::Res]];
 #endif
-
-void RTC_IRAM_ATTR microSleep(uint32_t micros) {
-  constexpr auto step = 400'000;
-  feed_wdt();
-  while (micros > step) {
-    micros -= step;
-    esp_rom_delay_us(step);
-    feed_wdt();
-  }
-  esp_rom_delay_us(micros);
-  feed_wdt();
-}
 
 // The wake stub sleeps with the wakeup sources of the last deep sleep, so route ext1 manually.
 // It has one level for all its pins: BUSY (low) takes it during a refresh, then it goes back
@@ -93,6 +73,13 @@ void RTC_IRAM_ATTR advanceMinutes(uint32_t minus) {
 // wake up stub function stored in RTC memory
 void RTC_IRAM_ATTR wake_stub_deepsleep(void)
 {
+  // Each wake gets the whole watchdog limit. The wake turned MWDT0's flash boot mode
+  // back on: off, as the bootloader does, so the RTC WDT stays the only watchdog
+  Watchdog::feed();
+  mwdt_ll_write_protect_disable(&TIMERG0);
+  mwdt_ll_set_flashboot_en(&TIMERG0, false);
+  mwdt_ll_write_protect_enable(&TIMERG0);
+
   // This sets up the delay to work properly
   auto& busyWait = kDSState.busyWait[getSetDisplayMode()];
 #if (HW_VERSION < 10)
@@ -119,7 +106,7 @@ void RTC_IRAM_ATTR wake_stub_deepsleep(void)
       auto& busyWait = kDSState.busyWait[getSetDisplayMode()];
       gpio_mode_input<HW::Display::Busy>();
       while(GPIO_INPUT_GET(HW::Display::Busy) != 0) {
-        microSleep(busyWait.kWaitStep);
+        esp_rom_delay_us(busyWait.kWaitStep);
         busyWait.currentWait += busyWait.kWaitStep;
         busyWait.missedTimes = 0; // Reset it
       }
