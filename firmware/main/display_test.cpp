@@ -24,6 +24,7 @@
 #include "settings.h"
 #include "trace.h"
 #include "lut.h"
+#include "watchdog.h"
 
 // Wake cause after the trace script is applied (core.cpp)
 extern esp_sleep_wakeup_cause_t wakeup_reason;
@@ -1301,6 +1302,7 @@ namespace {
 void DisplayTest::runImpl() {
   const bool firstBoot = wakeup_reason == ESP_SLEEP_WAKEUP_UNDEFINED;
   Touch touch{kSettings.mTouch};
+  Watchdog::start(180'000); // An experiment runs many refreshes in one wake
 
   // No auto light sleep while awake: it suspends the UARTs (XOFF), the prime suspect
   // for a trace that stopped mid-frame and froze T51. Power doesn't matter here.

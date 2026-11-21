@@ -44,3 +44,6 @@ CONFIG_BT_NIMBLE_NVS_PERSIST=n
 
 # 6.x turns these into errors. Third party code, Arduino's core included, trips them.
 CONFIG_COMPILER_DISABLE_DEFAULT_ERRORS=y
+
+# The app keeps the bootloader's RTC WDT, its only watchdog (watchdog.h)
+CONFIG_BOOTLOADER_WDT_DISABLE_IN_USER_CODE=y

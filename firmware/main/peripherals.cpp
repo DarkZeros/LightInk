@@ -4,6 +4,7 @@
 #include "power.h"
 #include "touch.h"
 #include "trace.h"
+#include "watchdog.h"
 
 #include <mutex>
 
@@ -247,6 +248,8 @@ void Peripherals::tetris(const Cancel& cancel) {
       noteDuration = (wholenote) / abs(divider);
       noteDuration *= 1.5; // increases the duration in half for dotted notes
     }
+
+    Watchdog::feed(); // The song runs past the wake limit, one note at a time
 
     // we only play the note for 90% of the duration, leaving 10% as a pause
     speaker.set(melody[thisNote]);

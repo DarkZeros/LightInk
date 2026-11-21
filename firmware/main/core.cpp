@@ -13,6 +13,7 @@
 #include "settings.h"
 #include "trace.h"
 #include "settings_table.h"
+#include "watchdog.h"
 
 #include "watchface_default.h"
 #include "watchface_eclipse.h"
@@ -289,6 +290,7 @@ Core::Core()
 
     Trace::sleep();
     esp_deep_sleep_disable_rom_logging();
+    Watchdog::feed(); // The next wake starts from zero, with or without the stub
     esp_deep_sleep_start();
     ESP_LOGE("deepSleep", "never reach!");
 }
@@ -502,6 +504,7 @@ bool connectWifi(uint32_t timeoutMs = 2000)
         uint32_t start = millis();
         while (WiFi.status() != WL_CONNECTED
                && millis() - start < timeoutMs + (WiFi.STA.connected() ? kAddressMs : 0)) {
+            Watchdog::feed();
             delay(100);
         }
         if (WiFi.status() == WL_CONNECTED) {
@@ -535,8 +538,10 @@ bool syncTime(uint32_t timeoutMs = 5000)
 
     uint32_t start = millis();
 
-    while (!sntpSynced && (millis() - start < timeoutMs))
+    while (!sntpSynced && (millis() - start < timeoutMs)) {
+        Watchdog::feed();
         delay(100);
+    }
 
     esp_sntp_stop();
 
@@ -557,7 +562,11 @@ bool fetchLocationTz(int16_t& minutesWest, std::optional<Gps::Data::Location>& l
     http.setTimeout(kTimeoutMs);
     http.begin("http://ip-api.com/json/?fields=lat,lon,offset");
 
+    // One call without a feed, longer than a wake's limit at worst: DNS (7 s per server),
+    // connect and headers
+    Watchdog::start(30'000);
     int code = http.GET();
+    Watchdog::start();
     if (code != 200) {
         ESP_LOGE("Geo", "HTTP %d", code);
         http.end();
@@ -573,6 +582,7 @@ bool fetchLocationTz(int16_t& minutesWest, std::optional<Gps::Data::Location>& l
             body += char(stream->read());
         if ((size >= 0 && int(body.size()) >= size) || !http.connected())
             break;
+        Watchdog::feed();
         delay(10);
     }
     http.end();
