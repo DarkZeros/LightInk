@@ -1,4 +1,5 @@
 #include "time.h"
+#include "alarm.h"
 #include "sys/time.h"
 #include "esp32-hal-log.h"
 #include "esp_private/esp_clk.h"
@@ -39,6 +40,7 @@ void Time::setTime(const timeval tm) {
         sync->mDrift.tv_sec += tm.tv_sec - mTv.tv_sec;
         sync->mDrift.tv_usec += tm.tv_usec - mTv.tv_usec;
     }
+    Alarm::clockMoved(tm.tv_sec - mTv.tv_sec);
     // Set it and update times
     settimeofday(&tm, NULL);
     readTime();

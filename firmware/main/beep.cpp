@@ -95,6 +95,34 @@ void preview(int hour) {
   hourlyBeep(hour);
 }
 
+void alarm(AlarmSound sound, const Cancel& cancel) {
+  switch (sound) {
+  // Alarm of the old Casio watches, four beeps at a time
+  case AlarmSound::Casio:
+    return Peripherals::speaker({{kHigh, 62}, {0, 62}, {kHigh, 62}, {0, 62},
+                                 {kHigh, 62}, {0, 62}, {kHigh, 62}});
+  case AlarmSound::Chirp:
+    return Peripherals::speaker(hourPattern(Sound::Chirp, 0));
+  case AlarmSound::Cuckoo:
+    return Peripherals::speaker(hourPattern(Sound::Cuckoo, 0));
+  case AlarmSound::Chime:
+    return Peripherals::speaker(hourPattern(Sound::Chime, 0));
+  case AlarmSound::Siren:
+    return Peripherals::speaker({{3520, 200}, {kHigh, 200}, {3520, 200}, {kHigh, 200}});
+  case AlarmSound::Tetris:
+    return Peripherals::tetris(cancel);
+  case AlarmSound::Off:
+    return;
+  }
+}
+
+void previewAlarm(AlarmSound sound) {
+  if (kSettings.mTouch.mBeep)
+    delay(300);
+  const uint32_t start = millis();
+  alarm(sound, Cancel{[=]{ return millis() - start > 2000; }});
+}
+
 void beep() {
   Peripherals::speaker({{kHigh, 20}});
 }

@@ -34,13 +34,16 @@ public:
     // kSettings.mUi.popup() instead: the draw at the end of the wake shows it
     void progress(std::string_view msg);
     // Shows msg while job runs in the background, BACK sets its Cancel (seen the next
-    // time the job checks it). Returns with the popup removed once the job has ended
-    void runCancellable(std::string_view msg, std::function<void(const Cancel&)> job);
+    // time the job checks it), or any of `buttons`. Returns with the popup removed once
+    // the job has ended, true if it was cancelled
+    bool runCancellable(std::string_view msg, std::function<void(const Cancel&)> job,
+                        int buttons = Touch::BACK);
     const UI::Any& findUi();
     UI::Any generateMenus();
     void regenerateMenus() { mUi.emplace(generateMenus()); };
     void setNextUpdate(uint32_t seconds);
     void finishTasks();
+    void ringAlarms();
 
     bool NTPSync();
     void bootSync();

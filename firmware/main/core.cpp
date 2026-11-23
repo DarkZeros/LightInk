@@ -139,6 +139,9 @@ Core::Core()
     SettingsTable::load();
     mTime.calSet(); // The stored calibration, if any
     mTime.readTime();
+    kSettings.mAlarmsChecked = mTime.getMinute();
+    for (auto& alarm : kSettings.mAlarms)
+        alarm.reset(kSettings.mAlarmsChecked);
     Ble::load();
 
     // This boot's reading used the wrong rail scale, the next wake starts the average
@@ -209,6 +212,8 @@ Core::Core()
         break;
     }
 
+    ringAlarms();
+
     // Bluetooth sync with the phone, on timer wakes only (the hourly full wake, or the
     // wakes nextSyncIn() schedules): a touch answers at once. It runs before the draw
     // (~0.3-0.8 s, 1.8 s at most), so the frame and the hour beep use the app's changes.
@@ -257,6 +262,12 @@ Core::Core()
     // read the time again so what this wake took (draw, BLE, hour beep, ...) isn't added
     // to every wake after it. From a second late the hourly wake misses XX:00:00 and its beep
     mTime.readTime();
+
+    // An alarm that came due during this wake rings in the next one, right away
+    for (auto& alarm : kSettings.mAlarms) {
+        if (auto at = alarm.next(kSettings.mAlarmsChecked, mTime.getMinutesWest()))
+            setNextUpdate(std::max<time_t>(time_t(*at) * 60 - mTime.getTimeval().tv_sec, 1));
+    }
 
     // Calculate stepsize based on battery level or on battery save mode
     auto stepSize = [&] {
@@ -422,15 +433,53 @@ void Core::progress(std::string_view msg) {
     draw();
 }
 
-void Core::runCancellable(std::string_view msg, std::function<void(const Cancel&)> job) {
+bool Core::runCancellable(std::string_view msg, std::function<void(const Cancel&)> job, int buttons) {
     // No polling loop here: waking every 50 ms costs power and each light sleep exit
     // and entry glitches a playing tone. The touch status latches, so the job's own
     // reads of cancel find a BACK press made while it slept
-    Cancel cancel{[this]{ return (mTouch.poll() & Touch::BACK) != 0; }};
+    Cancel cancel{[this, buttons]{ return (mTouch.poll() & buttons) != 0; }};
     auto task = std::async(std::launch::async, [&]{ job(cancel); });
     progress(msg);
     task.get();
     kSettings.mUi.mPopup.reset();
+    return bool(cancel);
+}
+
+// Rings the alarms that came due since the last check, one after the other
+void Core::ringAlarms() {
+    auto& ui = kSettings.mUi;
+    const auto checked = kSettings.mAlarmsChecked;
+    const auto now = std::max(checked, mTime.getMinute());
+    kSettings.mAlarmsChecked = now;
+    for (size_t i = 0; i < kSettings.mAlarms.size(); i++) {
+        auto& alarm = kSettings.mAlarms[i];
+        const auto at = alarm.next(checked, mTime.getMinutesWest());
+        if (!at || *at > now)
+            continue;
+        alarm.fired();
+
+        tmElements_t t;
+        breakTime((time_t(*at) + mTime.getMinutesWest()) * 60, t);
+        char msg[32];
+        std::snprintf(msg, sizeof(msg), "%s %d\n%02d:%02d", alarm.isTimer() ? "Timer" : "Alarm",
+                      int(i) + 1, t.Hour, t.Minute);
+
+        const auto before = ui.mPopup;
+        if (!alarm.silent()) {
+            mTouch.setUp(false); // Any button stops it, at the faster rate of the menus
+            mTouch.clear();
+            const bool stopped = runCancellable(msg, [&](const Cancel& cancel) { alarm.ring(cancel); },
+                                                Touch::BACK | Touch::MENU | Touch::UP | Touch::DOWN);
+            mTime.readTime();
+            if (stopped) {
+                ui.mPopup = before; // Maybe the reset reason, not dismissed yet
+                continue;
+            }
+        }
+        // On the watchface it stays until a button dismisses it
+        ui.mDepth = -1;
+        ui.popup(alarm.silent() ? msg : "Missed\n" + std::string(msg));
+    }
 }
 
 const UI::Any& Core::findUi() {
