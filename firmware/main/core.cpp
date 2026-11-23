@@ -274,19 +274,14 @@ Core::Core()
     }();
 
     // Calc next full wake (alarms/NextUpdates) and how much to sleep
-    auto nextFullWake = 60;
+    auto nextFullWake = 60; // Never past the hourly full wake (hour beep, ...)
     auto secondsWait = 60 - mNow.Second;
     if (mNextUpdate) {
-        auto seconds = *mNextUpdate;
-        if (seconds < 60) {
-            secondsWait = seconds;
-            nextFullWake = mNow.Minute + 1; // Wake instantly
-        } else {
-            // Never past the hourly full wake (hour beep, ...)
-            nextFullWake = std::min<int>(60, mNow.Minute + seconds / 60);
-        }
-        kDSState.minutes = (*mNextUpdate + secondsWait) / 60;
-        ESP_LOGE("Early Wake", "minutes %d seconds %d", kDSState.minutes, secondsWait);
+        const int seconds = std::clamp<uint32_t>(*mNextUpdate, 1, 3600);
+        // Within this minute a wake of its own, later at the start of the minute it is in
+        nextFullWake = std::min(nextFullWake, mNow.Minute + std::max(1, (mNow.Second + seconds) / 60));
+        secondsWait = std::min(secondsWait, seconds);
+        ESP_LOGE("Early Wake", "minute %d seconds %d", nextFullWake, secondsWait);
     }
     auto firstMinutesSleep = stepSize - mNow.Minute % stepSize;
     auto nextPartialWake = firstMinutesSleep + mNow.Minute;
@@ -332,9 +327,12 @@ Core::Core()
         auto nextMinute = secondsWait * 1'000'000 - mTime.getTimeval().tv_usec;
         esp_sleep_enable_timer_wakeup(nextMinute + (firstMinutesSleep - 1) * 60'000'000);
     } else {
-        // Disable the wake stub and count a fix time
+        // Disable the wake stub and count a fix time, or up to an earlier update
         esp_set_deep_sleep_wake_stub(NULL);
-        esp_sleep_enable_timer_wakeup(10'000'000);
+        int32_t wait = 10'000'000;
+        if (mNextUpdate && *mNextUpdate < 10)
+            wait = std::max<int>(*mNextUpdate, 1) * 1'000'000 - mTime.getTimeval().tv_usec;
+        esp_sleep_enable_timer_wakeup(wait);
     }
 
     // Who is setting this to ON manually ?? Display + LightSleep?
