@@ -2,6 +2,9 @@
 #include "settings.h"
 #include "display.h"
 
+#include <chrono>
+#include <tuple>
+
 #include "esp_log.h"
 
 namespace {
@@ -264,6 +267,193 @@ void DateTime::render(Display& mDisplay) const {
     auto w_dayofWeek = mDisplay.getTextRect(weekday).w;
     mDisplay.setCursor((mDisplay.WIDTH - w_dayofWeek) / 2, mDisplay.getCursorY());
     mDisplay.printf(weekday);
+}
+
+namespace {
+    enum class Field : uint8_t {
+        Enabled, Mode, Hour, Minute, // All of them
+        Day, Month, Year, // Single
+        Monday, Sunday = Monday + 6, // Weekly
+        Sound, Vibration, Ring,
+    };
+    constexpr char kDays[] = "SMTWTFS";
+
+    // The ones the alarm has, in the order MENU visits them
+    std::vector<Field> fieldsOf(const Alarm& a) {
+        using enum Field;
+        std::vector<Field> fields{Enabled, Mode, Hour, Minute};
+        if (a.mMode == Alarm::Mode::Single)
+            fields.insert(fields.end(), {Day, Month, Year});
+        if (a.mMode == Alarm::Mode::Weekly)
+            for (auto f = int(Monday); f <= int(Sunday); f++)
+                fields.push_back(Field(f));
+        fields.insert(fields.end(), {Sound, Vibration, Ring});
+        return fields;
+    }
+    uint8_t dayBit(Field f) { return 1 << ((int(f) - int(Field::Monday) + 1) % 7); }
+
+    void cycle(uint8_t& v, int add, int first, int last) {
+        const int count = last - first + 1;
+        v = first + (v - first + add + count) % count;
+    }
+    template<typename E>
+    void cycle(E& e, int add) {
+        auto index = uint8_t(magic_enum::enum_index(e).value_or(0));
+        cycle(index, add, 0, magic_enum::enum_count<E>() - 1);
+        e = magic_enum::enum_value<E>(index);
+    }
+    template<typename E>
+    std::string label(E e) {
+        auto name = magic_enum::enum_name(e);
+        if (name.starts_with('_'))
+            name.remove_prefix(1);
+        return std::string(name);
+    }
+    std::string format(const char* format, int a, int b) {
+        char buf[24];
+        std::snprintf(buf, sizeof(buf), format, a, b);
+        return buf;
+    }
+}
+
+std::string AlarmEdit::name() const {
+    const auto& a = mAlarm;
+    const auto time = format("%02d:%02d", a.mHour, a.mMinute);
+    const std::string on = a.mEnabled ? "X " : "O ";
+    if (a.isTimer())
+        return on + label(a.mMode) + " " + time;
+    if (a.mMode == Alarm::Mode::Single)
+        return on + time + format(" %02d/%02d", a.mDay, a.mMonth);
+    std::string days;
+    for (auto i = 1; i <= 7; i++)
+        days += (a.mDays >> (i % 7)) & 1 ? kDays[i % 7] : '-';
+    return on + time + " " + days;
+}
+
+void AlarmEdit::button_menu() const {
+    updownUiState(1, fieldsOf(mAlarm).size());
+}
+
+void AlarmEdit::button_back() const {
+    ui.mState[ui.mDepth--] = 0;
+    kSettings.mStore.mLastCheck = 0; // Saved at the end of this wake
+}
+
+void AlarmEdit::button_updown(int v) const {
+    auto& a = mAlarm;
+    const auto fields = fieldsOf(a);
+    const auto field = fields[curIndex(fields.size())];
+
+    // A date that passed is moved to today
+    auto refreshDate = [&] {
+        const auto& t = mTime.getElements();
+        if (std::tie(a.mYear, a.mMonth, a.mDay) < std::tie(t.Year, t.Month, t.Day))
+            std::tie(a.mYear, a.mMonth, a.mDay) = std::tie(t.Year, t.Month, t.Day);
+    };
+    auto lastDay = [&] {
+        namespace ch = std::chrono;
+        const auto date = ch::year{1970 + a.mYear} / ch::month{a.mMonth} / ch::last;
+        return int(static_cast<unsigned>(date.day()));
+    };
+
+    switch (field) {
+    case Field::Enabled:
+        if (a.mEnabled) {
+            a.mEnabled = false;
+            break;
+        }
+        refreshDate();
+        a.enable(mTime.getTimeval().tv_sec);
+        break;
+    case Field::Mode:
+        a.mEnabled = false;
+        cycle(a.mMode, v);
+        refreshDate();
+        break;
+    // A timer starts again when it is switched on
+    case Field::Hour:
+        a.mEnabled = a.mEnabled && !a.isTimer();
+        cycle(a.mHour, v, 0, 23);
+        break;
+    case Field::Minute:
+        a.mEnabled = a.mEnabled && !a.isTimer();
+        cycle(a.mMinute, v, 0, 59);
+        break;
+    case Field::Day: cycle(a.mDay, v, 1, lastDay()); break;
+    case Field::Month: cycle(a.mMonth, v, 1, 12); break;
+    case Field::Year: cycle(a.mYear, v, 2024 - 1970, 2099 - 1970); break;
+    case Field::Sound:
+        cycle(a.mSound, v);
+        mPreview();
+        break;
+    case Field::Vibration: a.mVib = !a.mVib; break;
+    case Field::Ring: cycle(a.mRing, v); break;
+    default: a.mDays ^= dayBit(field); break;
+    }
+    a.mDay = std::min<int>(a.mDay, lastDay());
+}
+
+void AlarmEdit::render(Display& mDisplay) const {
+    renderHeader(mDisplay, baseName);
+
+    const auto& a = mAlarm;
+    const auto fields = fieldsOf(a);
+    const auto selected = fields[curIndex(fields.size())];
+    auto put = [&](Field field, const std::string& text) {
+        if (field == selected)
+            mDisplay.setTextColor(0, 1);
+        mDisplay.print(text.c_str());
+        mDisplay.setTextColor(1, 0);
+    };
+
+    put(Field::Enabled, a.mEnabled ? "ON" : "OFF");
+    mDisplay.print(" ");
+    put(Field::Mode, label(a.mMode));
+    mDisplay.print("\n\n");
+
+    mDisplay.print(a.mMode == Alarm::Mode::Timer ? "In " : a.mMode == Alarm::Mode::Repeat ? "Every " : "At ");
+    put(Field::Hour, format("%02d", a.mHour, 0));
+    mDisplay.print(":");
+    put(Field::Minute, format("%02d", a.mMinute, 0));
+    mDisplay.println();
+
+    if (a.mMode == Alarm::Mode::Single) {
+        mDisplay.print("On ");
+        put(Field::Day, format("%02d", a.mDay, 0));
+        mDisplay.print("/");
+        put(Field::Month, format("%02d", a.mMonth, 0));
+        mDisplay.print("/");
+        put(Field::Year, format("%d", 1970 + a.mYear, 0));
+    } else if (a.mMode == Alarm::Mode::Weekly) {
+        for (auto i = 1; i <= 7; i++)
+            mDisplay.printf("%c ", kDays[i % 7]);
+        mDisplay.println();
+        for (auto f = int(Field::Monday); f <= int(Field::Sunday); f++) {
+            put(Field(f), a.mDays & dayBit(Field(f)) ? "X" : "-");
+            mDisplay.print(" ");
+        }
+    }
+    mDisplay.print("\n\n");
+
+    mDisplay.print("Sound ");
+    put(Field::Sound, label(a.mSound));
+    mDisplay.print("\nVibrate ");
+    put(Field::Vibration, a.mVib ? "ON" : "OFF");
+    mDisplay.print("\nRing ");
+    put(Field::Ring, label(a.mRing));
+    mDisplay.print("\n\n");
+
+    if (!a.mEnabled)
+        return;
+    const int west = mTime.getMinutesWest();
+    if (const auto at = a.next(mTime.getMinute(), west)) {
+        tmElements_t t;
+        breakTime((time_t(*at) + west) * 60, t);
+        mDisplay.print(format("Next %02d/%02d ", t.Day, t.Month).c_str());
+        mDisplay.print(format("%02d:%02d", t.Hour, t.Minute).c_str());
+    } else {
+        mDisplay.print("Never rings");
+    }
 }
 
 } // namespace UI

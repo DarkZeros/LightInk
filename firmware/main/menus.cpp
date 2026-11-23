@@ -10,35 +10,6 @@
 #include <atomic>
 #include <cstdio>
 
-std::vector<UI::Any> buildAlarms(Core& core) {
-  std::vector<UI::Any> alarms;
-  auto newAlarm = [&] -> std::optional<int> {
-    for (auto i=0; i<kSettings.mAlarms.size(); i++) {
-      auto& a = kSettings.mAlarms[i];
-      if (!a.mEnabled)
-        return i;
-    }
-    return std::nullopt;
-  }();
-  if (newAlarm) {
-    alarms.emplace_back(UI::Action{"Add Alarm", [&, i=*newAlarm] {
-      kSettings.mAlarms[i].mEnabled = true;
-      core.regenerateMenus();
-    }});
-  }
-
-  for (auto i=0; i<kSettings.mAlarms.size(); i++) {
-    auto& a = kSettings.mAlarms[i];
-    if (!a.mEnabled)
-      continue;
-    alarms.emplace_back(UI::Action{"Alarm "+std::to_string(i), [&] {
-      a.mEnabled = false;
-      core.regenerateMenus();
-    }});
-  }
-  return alarms;
-};
-
 std::vector<UI::Any> buildRadios() {
   std::vector<UI::Any> radios;
   for (auto& group : kSignals) {
@@ -133,6 +104,14 @@ void Core::syncPhone() {
 }
 
 UI::Any Core::generateMenus() {
+  std::vector<UI::Any> alarms;
+  alarms.reserve(kSettings.mAlarms.size());
+  for (auto& alarm : kSettings.mAlarms) {
+    alarms.emplace_back(UI::AlarmEdit{"Alarm " + std::to_string(alarms.size() + 1), alarm, mTime, [this, &alarm]{
+      mTasks.emplace_back(std::async(std::launch::async, Beep::previewAlarm, alarm.mSound));
+    }});
+  }
+
   return UI::Menu{"Main Menu", {
     UI::Menu{"Clock", {
       UI::DateTime{"Set DateTime", mTime},
@@ -183,7 +162,7 @@ UI::Any Core::generateMenus() {
         UI::NumberRange<int8_t>{"First Hour", kSettings.mHourly.mFirst, {0, 24} },
         UI::NumberRange<int8_t>{"Last Hour", kSettings.mHourly.mLast, {0, 24} },
       }},
-      UI::Menu{"Alarms", buildAlarms(*this)},
+      UI::Menu{"Alarms", std::move(alarms)},
       UI::Action{"NTP", [&]{ NTPSync(); }},
       UI::Action{(HW::kHasGps ? (mGps.isOn() ? "GPS Off" : "GPS resync") : "No GPS"), [&]{
         if constexpr (!HW::kHasGps) {
