@@ -43,6 +43,7 @@ public:
     void finishTasks();
 
     bool NTPSync();
+    void bootSync();
     // Bluetooth menu flows, blocking, BACK cancels
     void pairPhone();
     void syncPhone();

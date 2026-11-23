@@ -43,7 +43,7 @@ The firmware has **no main loop**. `app_main` (`main/main.cpp`) enables power ma
 ### The wake/sleep cycle — read `main/core.cpp` first
 
 `Core::Core()` (`main/core.cpp`) is the heart of the system. On each wake it:
-1. Branches on `esp_sleep_get_wakeup_cause()`: `TOUCHPAD` → `handleTouch()`; `TIMER` → periodic redraw / watchdog reset to watchface; `EXT1` → LoRa packet RX; first boot → GPIO/time/GPS init.
+1. Branches on `esp_sleep_get_wakeup_cause()`: `TOUCHPAD` → `handleTouch()`; `TIMER` → periodic redraw / watchdog reset to watchface; `EXT1` → LoRa packet RX; first boot → GPIO/time init and the reset reason popup. NTP and GPS (`Core::bootSync()`) wait until that popup is dismissed, or start by themselves after 4-5 minutes with battery ≥ 20%.
 2. Draws either the watchface (when `kSettings.mUi.mDepth < 0`) or the current menu UI element.
 3. Computes how long to sleep (adaptive `stepSize` based on battery %, night mode, and any `setNextUpdate()` request), arms the wake sources, and enters deep sleep.
 
