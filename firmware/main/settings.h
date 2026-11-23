@@ -1,6 +1,7 @@
 
 #pragma once
 
+#include "alarm.h"
 #include "battery.h"
 #include "beep.h"
 #include "ble.h"
@@ -20,11 +21,8 @@ struct Settings {
         int8_t mLast {22};
     } mHourly;
 
-    struct Alarms {
-        bool mEnabled {true};
-
-    };
-    std::array<Alarms, 5> mAlarms; // Max 5 alarms fttb
+    std::array<Alarm, 8> mAlarms;
+    uint32_t mAlarmsChecked {0}; // UTC minute: the ones due up to it have fired
 
     UiSettings mUi;
     TimeSettings mTime;

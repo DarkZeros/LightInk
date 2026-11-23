@@ -56,6 +56,7 @@ using Field = std::remove_cvref_t<T>;
                                          sizeof(kSettings.field)); }, valid}
 
 static_assert(std::is_trivially_copyable_v<decltype(Settings::mAlarms)>);
+static_assert(sizeof(Settings::mAlarms) <= 255); // A record
 static_assert(std::is_trivially_copyable_v<decltype(TouchSettings::mMap)>);
 static_assert(std::is_trivially_copyable_v<decltype(BatterySettings::mScales)>);
 
@@ -106,7 +107,7 @@ const Setting kAll[] = {
     BLOB(64, "Battery scales", mBattery.mScales, nullptr),
     NUM(65, Kind::Int, 0, "", "Battery samples", mBattery.mSamples, 1, 64),
     NUM(66, Kind::Int, 0, "", "Battery averages", mBattery.mAverages, 1, 255),
-    BLOB(67, "Alarms", mAlarms, [](std::span<const uint8_t> d) { return allBelow(d, 2); }),
+    BLOB(67, "Alarms", mAlarms, Alarm::valid),
 };
 
 #undef NUM

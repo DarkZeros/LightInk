@@ -31,6 +31,7 @@ set(srcs
     touch.cpp
     peripherals.cpp
     beep.cpp
+    alarm.cpp
     time.cpp
     menus.cpp
     ui.cpp
