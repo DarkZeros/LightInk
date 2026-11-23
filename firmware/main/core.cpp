@@ -26,6 +26,12 @@ RTC_DATA_ATTR Settings kSettings;
 // Below 10% the radio's current peaks aren't worth the risk, the phone can wait
 constexpr uint16_t kBleMinBattery = 100;
 
+// When the cold boot's sync (bootSync()) starts by itself with enough battery, 0 once it
+// started. Dismissing the reset popup starts it before
+static RTC_DATA_ATTR time_t sBootSyncAt {0};
+constexpr time_t kBootSyncWait = 4 * 60; // Night wakes are 5 minutes apart
+constexpr uint16_t kBootSyncMinBattery = 200; // In 0.1%
+
 // IDF reports every pending cause as a mask, we act on one: same priority as the
 // esp_sleep_get_wakeup_cause() this replaces, for the sources we arm
 static esp_sleep_wakeup_cause_t wakeupCause() {
@@ -61,7 +67,7 @@ constexpr uint32_t kCrashMagic = 0xC4A5'0001;
     return true;
 }();
 
-// On a cold boot, says why the watch was reset before what the boot shows
+// On a cold boot, says why the watch was reset
 static void showResetCause() {
     const bool recorded = sCrash.mMagic == kCrashMagic;
     sCrash.mMagic = 0; // Shown once
@@ -87,11 +93,9 @@ static void showResetCause() {
     default: std::snprintf(cause, sizeof(cause), "reason %d", int(reason)); break;
     }
     ESP_LOGE("boot", "Reset due to %s", cause);
-    auto& ui = kSettings.mUi;
-    char msg[128]; // popup() keeps what fits
-    std::snprintf(msg, sizeof(msg), "Reset due to\n%s%s%s", cause, ui.mPopup ? "\n" : "",
-                  ui.mPopup ? ui.mPopup->data() : "");
-    ui.popup(msg);
+    char msg[48];
+    std::snprintf(msg, sizeof(msg), "Reset due to\n%s", cause);
+    kSettings.mUi.popup(msg);
 }
 
 auto wakeup_reason = Trace::wakeCause(wakeupCause());
@@ -136,24 +140,11 @@ Core::Core()
     mTime.readTime();
     Ble::load();
 
-    // Queue the rest of the first boot for later (GPS, LORA, NTP, Touch)
+    // This boot's reading used the wrong rail scale, the next wake starts the average
+    kSettings.mBattery.mVoltage = 0xFFFF;
+
     mGps.off();
-    mTasks.emplace_back(std::async(std::launch::deferred, [&]{
-        // Trigger NTP, if wifi is available, it will set time
-        NTPSync();
-
-        // Try to get GPS location, to setup time/location
-        if constexpr (HW::kHasGps) {
-            if (!mGps.mData.mLocation)
-                mGps.on();
-        } else {
-            // HACK: Set a fixed location to start with
-            mGps.mData.mLocation = Gps::Data::Location{.mLat=51.438412, .mLon=-0.511787};
-        }
-
-        // Set up the touch, not enable it yet
-        mTouch.setUp(kSettings.mUi.mDepth < 0);
-    }));
+    sBootSyncAt = mTime.getTimeval().tv_sec + kBootSyncWait;
 
     return true;
 }()}
@@ -163,9 +154,6 @@ Core::Core()
 , mNow{mTime.getElements()}
 , mUi{generateMenus()}
 {
-    // Finish pending tasks added during boot (before inputs/events)
-    finishTasks();
-
     // Location may have been obtained by other means (NTP), GPS is not needed anymore
     if (HW::kHasGps && mGps.isOn() && mGps.mData.mLocation)
         mGps.off();
@@ -191,6 +179,8 @@ Core::Core()
         }));
     }
 
+    const bool bootSyncPending = sBootSyncAt;
+
     // Wake up reason affects how to proceed
     ESP_LOGE("boot","reason %d", wakeup_reason);
     switch (wakeup_reason) {
@@ -205,6 +195,9 @@ Core::Core()
             kSettings.mUi.mPopup.reset();
         }
         kSettings.mTouchWatchDog = true;
+        if (bootSyncPending && mTime.getTimeval().tv_sec >= sBootSyncAt
+            && mBattery.mCurPercent >= kBootSyncMinBattery)
+            bootSync();
         break;
     case ESP_SLEEP_WAKEUP_EXT1: // LoRa packet, mRadio has read it
         ESP_LOGE("lora", "ext1 wakeup");
@@ -217,9 +210,10 @@ Core::Core()
 
     // Bluetooth sync with the phone, on timer wakes only (the hourly full wake, or the
     // wakes nextSyncIn() schedules): a touch answers at once. It runs before the draw
-    // (~0.3-0.8 s, 1.8 s at most), so the frame and the hour beep use the app's changes
+    // (~0.3-0.8 s, 1.8 s at most), so the frame and the hour beep use the app's changes.
+    // Not before the boot sync has set the clock, nor in its wake
     const auto now = mTime.getTimeval().tv_sec;
-    if (wakeup_reason == ESP_SLEEP_WAKEUP_TIMER && mBattery.mCurPercent >= kBleMinBattery
+    if (wakeup_reason == ESP_SLEEP_WAKEUP_TIMER && !bootSyncPending && mBattery.mCurPercent >= kBleMinBattery
         && Ble::due(now) && Ble::autoSync(bleWatch()))
         kSettings.mWatchface.mLastDraw.mValid = false; // A full frame with the new settings
 
@@ -486,6 +480,8 @@ void Core::handleTouch() {
     // A popup swallows the press, any button dismisses it (on the watchface as well)
     if (ui.mPopup) {
         ui.mPopup.reset();
+        if (sBootSyncAt)
+            bootSync();
         return;
     }
 
@@ -697,4 +693,31 @@ bool Core::NTPSync()
                   kSettings.mTime.mMinutesWest / 60);
     kSettings.mUi.popup(msg);
     return true;
+}
+
+// The part of a cold boot that waits for the reset popup: the reason is on the panel
+// before WiFi and GPS load the battery
+void Core::bootSync()
+{
+    sBootSyncAt = 0;
+    const auto reset = kSettings.mUi.mPopup; // Still there if nobody dismissed it
+
+    // Sets the time if a known WiFi is available
+    NTPSync();
+    if (reset) {
+        char msg[128]; // popup() keeps what fits
+        std::snprintf(msg, sizeof(msg), "%s\n%s", reset->data(), kSettings.mUi.mPopup->data());
+        kSettings.mUi.popup(msg);
+    }
+
+    // Try to get GPS location, to setup time/location
+    if constexpr (HW::kHasGps) {
+        if (!mGps.mData.mLocation) {
+            mGps.on();
+            setNextUpdate(Gps::kGpsUpdateRate.count());
+        }
+    } else {
+        // HACK: Set a fixed location to start with
+        mGps.mData.mLocation = Gps::Data::Location{.mLat=51.438412, .mLon=-0.511787};
+    }
 }
