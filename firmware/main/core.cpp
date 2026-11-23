@@ -1,4 +1,5 @@
 
+#include <atomic>
 #include <cstring>
 
 #include <fmt/format.h>
@@ -574,20 +575,24 @@ bool connectWifi(uint32_t timeoutMs = 2000)
 
 #include "esp_sntp.h"
 
-static bool sntpSynced = false;
-void timeSyncCallback(struct timeval *tv)
+static std::atomic<bool> sntpSynced = false;
+static Time* sntpTime = nullptr;
+
+// Weak in lwip, which sets the clock itself: here it goes through setTime() like the rest
+extern "C" void sntp_sync_time(struct timeval* tv)
 {
+    sntpTime->setTime(*tv);
     sntpSynced = true;
     Trace::ntpSynced();
 }
 
-bool syncTime(uint32_t timeoutMs = 5000)
+bool syncTime(Time& time, uint32_t timeoutMs = 5000)
 {
     sntpSynced = false;
-    
+    sntpTime = &time;
+
     esp_sntp_setoperatingmode(SNTP_OPMODE_POLL);
     esp_sntp_setservername(0, "pool.ntp.org");
-    esp_sntp_set_time_sync_notification_cb(timeSyncCallback);
     esp_sntp_init();
 
     uint32_t start = millis();
@@ -673,7 +678,7 @@ bool Core::NTPSync()
 
     progress("WiFi connected\nNTP syncing...");
 
-    if (!syncTime()) {
+    if (!syncTime(mTime)) {
         ESP_LOGE("NTP", "NTP sync failed");
         kSettings.mUi.popup("NTP\nFailed");
         return false;
