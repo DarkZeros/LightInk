@@ -67,6 +67,7 @@ GENERATE_HAS(button_back)
 // Forward declare for render() calls
 class Display;
 class Time;
+struct Alarm;
 
 namespace UI {
 
@@ -194,6 +195,22 @@ struct DateTime : public Name {
     void render(Display&) const;
 };
 
+// An alarm: its line on the menu, and the screen that edits it. MENU goes to the next
+// field and UP/DOWN change it
+struct AlarmEdit : public Name {
+    Alarm& mAlarm;
+    Time& mTime;
+    std::function<void()> mPreview; // Plays its sound
+
+    bool capture_input() const { return true; };
+
+    std::string name() const;
+    void button_menu() const;
+    void button_updown(int v) const;
+    void button_back() const;
+    void render(Display&) const;
+};
+
 class Sub;
 class Menu;
 class Optional;
@@ -203,6 +220,7 @@ using Any = std::variant<
     Indent,
     Optional,
     DateTime,
+    AlarmEdit,
     Menu,
     Sub,
     Action,
