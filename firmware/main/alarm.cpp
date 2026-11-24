@@ -76,6 +76,16 @@ void Alarm::fired() {
         mEnabled = false;
 }
 
+void Alarm::accept(uint32_t now) {
+    if (!mEnabled || !isTimer())
+        return;
+    // The watch's clock is behind, or not set
+    if (mStart > now + 1)
+        mStart = now;
+    if (mMode == Mode::Timer && !next(now, 0))
+        mEnabled = false;
+}
+
 void Alarm::reset(uint32_t now) {
     if (mMode == Mode::Timer)
         mEnabled = false;

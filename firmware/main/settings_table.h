@@ -28,6 +28,7 @@ enum class Kind : uint8_t {
     Enum,      // Value is the index in the options
     TzMinutes, // Int in minutes, the app shows it as a UTC offset
     Blob,      // Raw bytes of a small struct, stored only
+    Alarm,     // Raw bytes of an Alarm, the options are its sounds
 };
 
 enum Flags : uint8_t {
@@ -51,7 +52,7 @@ struct Setting {
     // Numbers
     int32_t (*mGet)();
     void (*mSet)(int32_t);
-    // Blobs: the bytes in kSettings, and a check of incoming ones (may be null)
+    // Raw bytes: the ones in kSettings, and a check of incoming ones (may be null)
     std::span<uint8_t> (*mBytes)();
     bool (*mValid)(std::span<const uint8_t>);
 
