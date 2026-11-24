@@ -13,7 +13,7 @@ class BootReceiver : BroadcastReceiver() {
         WatchStore.init(context)
         // From the background only a foreground start is allowed: only when it will notify
         val s = WatchStore.state.value
-        if (s.paired && (s.pending.isNotEmpty() || s.alwaysReachable) && Permissions.granted(context)) {
+        if (s.paired && (s.pendingCount > 0 || s.alwaysReachable) && Permissions.granted(context)) {
             SyncService.start(context, foreground = true)
         }
     }
