@@ -55,8 +55,14 @@ using Field = std::remove_cvref_t<T>;
         []() { return std::span<uint8_t>(reinterpret_cast<uint8_t*>(&kSettings.field), \
                                          sizeof(kSettings.field)); }, valid}
 
+// The same, for the app as well
+#define ALARM(id, name, field) \
+    Setting{id, Kind::Alarm, kApp, "Alarms", name, 0, 0, magic_enum::enum_names<Beep::AlarmSound>(), \
+        sizeof(kSettings.field), nullptr, nullptr, \
+        []() { return std::span<uint8_t>(reinterpret_cast<uint8_t*>(&kSettings.field), \
+                                         sizeof(kSettings.field)); }, Alarm::valid}
+
 static_assert(std::is_trivially_copyable_v<decltype(Settings::mAlarms)>);
-static_assert(sizeof(Settings::mAlarms) <= 255); // A record
 static_assert(std::is_trivially_copyable_v<decltype(TouchSettings::mMap)>);
 static_assert(std::is_trivially_copyable_v<decltype(BatterySettings::mScales)>);
 
@@ -98,6 +104,15 @@ const Setting kAll[] = {
 
     ENUM(50, kApp, "Bluetooth", "Auto sync", mBle.mEvery),
 
+    ALARM(70, "Alarm 1", mAlarms[0]),
+    ALARM(71, "Alarm 2", mAlarms[1]),
+    ALARM(72, "Alarm 3", mAlarms[2]),
+    ALARM(73, "Alarm 4", mAlarms[3]),
+    ALARM(74, "Alarm 5", mAlarms[4]),
+    ALARM(75, "Alarm 6", mAlarms[5]),
+    ALARM(76, "Alarm 7", mAlarms[6]),
+    ALARM(77, "Alarm 8", mAlarms[7]),
+
     // Stored only: calibration and tuning the app has no screen for
     NUM(60, Kind::Int, 0, "", "RTC calibration", mTime.mCalibration,
         kDefaultCalibration / 10, kDefaultCalibration * 10),
@@ -107,7 +122,7 @@ const Setting kAll[] = {
     BLOB(64, "Battery scales", mBattery.mScales, nullptr),
     NUM(65, Kind::Int, 0, "", "Battery samples", mBattery.mSamples, 1, 64),
     NUM(66, Kind::Int, 0, "", "Battery averages", mBattery.mAverages, 1, 255),
-    BLOB(67, "Alarms", mAlarms, Alarm::valid),
+    // 67 was used, don't take it again
 };
 
 #undef NUM
@@ -115,6 +130,7 @@ const Setting kAll[] = {
 #undef LIST
 #undef ENUM
 #undef BLOB
+#undef ALARM
 
 bool inScope(const Setting& s, Scope scope) {
     return scope == Scope::Store || (s.mFlags & kApp);
@@ -160,6 +176,21 @@ void forEach(std::span<const uint8_t> records, F f) {
         f(id, records.subspan(i + 2, len));
         i += 2 + len;
     }
+}
+
+// The bytes of a raw record as they are applied, empty if they can't be
+std::vector<uint8_t> acceptRaw(const Setting& s, std::span<const uint8_t> data, Scope scope) {
+    std::vector<uint8_t> out;
+    if (data.size() != s.mSize || (s.mValid && !s.mValid(data)))
+        return out;
+    out.assign(data.begin(), data.end());
+    if (s.mKind == Kind::Alarm && scope == Scope::App) {
+        Alarm alarm;
+        std::memcpy(&alarm, out.data(), sizeof(alarm));
+        alarm.accept(kSettings.mAlarmsChecked);
+        std::memcpy(out.data(), &alarm, sizeof(alarm));
+    }
+    return out;
 }
 
 std::vector<uint8_t> stored() {
@@ -213,7 +244,7 @@ std::vector<uint8_t> values(Scope scope) {
             continue;
         out.push_back(s.mId);
         out.push_back(s.mSize);
-        if (s.mKind == Kind::Blob) {
+        if (s.mBytes) {
             auto bytes = s.mBytes();
             out.insert(out.end(), bytes.begin(), bytes.end());
         } else {
@@ -226,11 +257,16 @@ std::vector<uint8_t> values(Scope scope) {
 void overlay(std::vector<uint8_t>& values, std::span<const uint8_t> changes) {
     forEach(changes, [&](uint8_t id, std::span<const uint8_t> data) {
         auto* s = find(id);
-        int32_t v;
-        if (!s || !(s->mFlags & kApp) || s->mKind == Kind::Blob || !readNumber(data, v))
+        if (!s || !(s->mFlags & kApp))
             return;
         std::vector<uint8_t> bytes;
-        putNumber(bytes, s->clamp(v), s->mSize);
+        int32_t v;
+        if (s->mBytes)
+            bytes = acceptRaw(*s, data, Scope::App);
+        else if (readNumber(data, v))
+            putNumber(bytes, s->clamp(v), s->mSize);
+        if (bytes.empty())
+            return;
         // values() wrote this id with the same size
         for (size_t i = 0; i + 2 <= values.size(); i += 2 + values[i + 1]) {
             if (values[i] == id && values[i + 1] == s->mSize && i + 2 + s->mSize <= values.size())
@@ -245,13 +281,14 @@ bool apply(std::span<const uint8_t> records, Scope scope) {
         auto* s = find(id);
         if (!s || !inScope(*s, scope))
             return;
-        if (s->mKind == Kind::Blob) {
+        if (s->mBytes) {
+            const auto value = acceptRaw(*s, data, scope);
             auto bytes = s->mBytes();
-            if (data.size() != bytes.size() || (s->mValid && !s->mValid(data)))
-                return;
-            if (!std::equal(data.begin(), data.end(), bytes.begin())) {
-                std::copy(data.begin(), data.end(), bytes.begin());
+            if (!value.empty() && !std::equal(value.begin(), value.end(), bytes.begin())) {
+                std::copy(value.begin(), value.end(), bytes.begin());
                 changed = true;
+                if (scope == Scope::App)
+                    kSettings.mStore.mLastCheck = 0; // Alarms are saved right away
             }
             return;
         }

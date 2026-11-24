@@ -207,12 +207,32 @@ before the wake's draw (a full frame when something changed).
 | 1    | Count                                                            |
 |      | Per setting:                                                     |
 | 1    | Id                                                               |
-| 1    | Kind: 0 bool, 1 int, 2 enum (value = option index), 3 UTC offset in minutes |
+| 1    | Kind: 0 bool, 1 int, 2 enum (value = option index), 3 UTC offset in minutes, 5 alarm |
 | 4    | Min (i32)                                                        |
 | 4    | Max (i32)                                                        |
 | n    | Group, NUL terminated                                            |
 | n    | Name, NUL terminated                                             |
 | n    | Enum options joined by `\|`, NUL terminated (empty otherwise)    |
+
+The value of an alarm (kind 5, its options are the sounds) is the 16 bytes of `Alarm`
+(`alarm.h`, `Alarm.kt`), one record for each slot:
+
+| Offset | Size | Field                                                              |
+|-------:|-----:|--------------------------------------------------------------------|
+| 0      | 1    | Enabled, 0 or 1                                                    |
+| 1      | 1    | Mode: 0 single, 1 weekly, 2 timer, 3 repeat                        |
+| 2      | 1    | Sound: option index, 0 is off                                      |
+| 3      | 1    | Vibration, 0 or 1                                                  |
+| 4      | 1    | Rings for: 0 10 s, 1 30 s, 2 1 min, 3 5 min                        |
+| 5      | 2    | Hour, minute: local time, or the duration of a timer or repeat     |
+| 7      | 1    | Weekly: one bit per day, bit 0 is Sunday                           |
+| 8      | 3    | Single: day, month, year − 1970                                    |
+| 11     | 1    | 0                                                                  |
+| 12     | 4    | Timer, repeat: UTC minute it was switched on at                    |
+
+A timer started in the app counts from then, not from the sync that delivers it. The
+watch takes a start later than its own clock as now, and switches off a timer that has
+already passed (`Alarm::accept()`). Changed alarms are saved to flash right away.
 
 The app has no list of settings of its own: it builds its screens from this. To expose
 a setting, add a line to the table in `settings_table.cpp`. Ids are stable: never
@@ -223,7 +243,7 @@ reuse or renumber one.
 `firmware/main/settings_table.cpp` lists every persistent setting in `kSettings` once:
 stable id, kind, range, and how to read and write the field. Entries flagged `kApp` are
 in the schema and travel to and from the app; the others (RTC calibration, touch pad
-map and cycles, battery tuning, alarms) are stored only. The same table and the same
+map and cycles, battery tuning) are stored only. The same table and the same
 records serve the three copies:
 
 | Copy | Content | When |
@@ -234,14 +254,14 @@ records serve the three copies:
 
 Records: `id u8, length u8, data`. Numbers are signed little endian of 1, 2 or 4 bytes
 (the field's size; the app sends 4). A few small fixed structs go as their raw bytes
-(`Blob`, stored only), with a check before they're applied. A reader skips unknown ids
+(`Blob`, stored only, and `Alarm`), with a check before they're applied. A reader skips unknown ids
 and records whose length doesn't fit the entry, and clamps numbers to the range: a blob
 stored by another firmware version still loads, the rest keep their defaults.
 
 Power: a normal wake only compares the time of the last check. Once an hour the records
-are encoded and hashed (~100 bytes, microseconds); flash is written only when they
-changed. NVS appends: the ~120 byte blob takes about 6 of a page's 126 entries, so even
-a change every hour fills a 4 KB page in about a day, and the pages rotate. Flash
+are encoded and hashed (~260 bytes, microseconds); flash is written only when they
+changed. NVS appends: the ~270 byte blob takes about 11 of a page's 126 entries, so even
+a change every hour fills a 4 KB page in about half a day, and the pages rotate. Flash
 sectors last ~100k erases: centuries at that rate. Up to an hour of changes is lost on
 a reset.
 
