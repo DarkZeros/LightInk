@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** A change made in the app that the watch hasn't picked up yet. */
 data class Pending(val value: Int, val rev: Int)
+data class PendingAlarm(val alarm: Alarm, val rev: Int)
 
 data class WatchState(
     val token: Long = 0, // Picked by the watch when pairing, 0 = not paired
@@ -18,6 +19,8 @@ data class WatchState(
     val wantSchema: Boolean = false,
     val values: Map<Int, Int> = emptyMap(), // As the watch last reported them
     val pending: Map<Int, Pending> = emptyMap(),
+    val alarms: Map<Int, Alarm> = emptyMap(), // The same for the alarms
+    val pendingAlarms: Map<Int, PendingAlarm> = emptyMap(),
     val rev: Int = 0,
     val lastSync: Long = 0, // ms since epoch
     val lastSeen: Long = 0, // The watch connected, whether the sync then worked or not
@@ -39,11 +42,15 @@ data class WatchState(
 
     /** What the app shows: the pending value if there is one. */
     fun value(id: Int): Int? = pending[id]?.value ?: values[id]
+    fun alarm(id: Int): Alarm? = pendingAlarms[id]?.alarm ?: alarms[id]
+
+    val pendingCount get() = pending.size + pendingAlarms.size
+    fun isPending(id: Int) = id in pending || id in pendingAlarms
 
     fun advertisementFlags(): Int {
         if (pairing) return Protocol.FLAG_PAIRING
         var flags = 0
-        if (pending.isNotEmpty()) flags = flags or Protocol.FLAG_PENDING
+        if (pendingCount > 0) flags = flags or Protocol.FLAG_PENDING
         if (values.isEmpty()) flags = flags or Protocol.FLAG_WANT_STATE
         if (settings.isEmpty() || wantSchema) flags = flags or Protocol.FLAG_WANT_SCHEMA
         return flags
@@ -83,18 +90,27 @@ object WatchStore {
 
     fun setValue(setting: Protocol.Setting, value: Int) = update { s ->
         val v = setting.clamp(value)
-        var rev = s.rev
-        if (rev >= 0xFFF0 && s.pending.isEmpty()) rev = 0 // The wire counter is 16 bits
-        val pending = if (s.values[setting.id] == v) {
-            s.pending - setting.id // Back to what the watch has
+        if (s.values[setting.id] == v) {
+            s.copy(pending = s.pending - setting.id) // Back to what the watch has
         } else {
-            rev += 1
-            s.pending + (setting.id to Pending(v, rev))
+            val rev = nextRev(s)
+            s.copy(pending = s.pending + (setting.id to Pending(v, rev)), rev = rev)
         }
-        s.copy(pending = pending, rev = rev)
     }
 
-    fun discardPending() = update { it.copy(pending = emptyMap()) }
+    fun setAlarm(setting: Protocol.Setting, alarm: Alarm) = update { s ->
+        if (s.alarms[setting.id] == alarm) {
+            s.copy(pendingAlarms = s.pendingAlarms - setting.id)
+        } else {
+            val rev = nextRev(s)
+            s.copy(pendingAlarms = s.pendingAlarms + (setting.id to PendingAlarm(alarm, rev)), rev = rev)
+        }
+    }
+
+    // The wire counter is 16 bits
+    private fun nextRev(s: WatchState) = if (s.rev >= 0xFFF0 && s.pendingCount == 0) 1 else s.rev + 1
+
+    fun discardPending() = update { it.copy(pending = emptyMap(), pendingAlarms = emptyMap()) }
 
     fun startPairing() = update { it.copy(pairing = true, pairingAddress = null) }
 
@@ -126,7 +142,11 @@ object WatchStore {
     /** Value of the PENDING characteristic. */
     fun pendingPayload(): ByteArray {
         val s = _state.value
-        return Protocol.pending(s.rev and 0xFFFF, s.pending.mapValues { it.value.value })
+        return Protocol.pending(
+            s.rev and 0xFFFF,
+            s.pending.mapValues { it.value.value },
+            s.pendingAlarms.mapValues { it.value.alarm },
+        )
     }
 
     fun onSchema(data: ByteArray): Boolean {
@@ -148,6 +168,8 @@ object WatchStore {
             accepted = true
             // Served changes the watch confirms. Later edits keep waiting
             val pending = if (justPaired) emptyMap() else s.pending.filterValues { it.rev > st.ackRev }
+            val pendingAlarms =
+                if (justPaired) emptyMap() else s.pendingAlarms.filterValues { it.rev > st.ackRev }
             val (hash, want) = when {
                 schemaFresh -> st.schemaHash to false
                 st.schemaHash != s.schemaHash -> s.schemaHash to true // Firmware changed
@@ -159,6 +181,8 @@ object WatchStore {
                 watchAddress = if (justPaired) address else s.watchAddress,
                 values = st.values,
                 pending = pending,
+                alarms = st.alarms,
+                pendingAlarms = pendingAlarms,
                 schemaHash = hash,
                 wantSchema = want,
                 lastSync = now,
@@ -189,6 +213,8 @@ object WatchStore {
             values = decodeMap(prefs.getString("values", "")!!).mapValues { it.value.first },
             pending = decodeMap(prefs.getString("pending", "")!!)
                 .mapValues { Pending(it.value.first, it.value.second) },
+            alarms = decodeAlarms(prefs.getString("alarms", "")!!).mapValues { it.value.alarm },
+            pendingAlarms = decodeAlarms(prefs.getString("pendingAlarms", "")!!),
             rev = prefs.getInt("rev", 0),
             lastSync = prefs.getLong("lastSync", 0),
             // Saved by an app from before it was kept: the last sync is the best guess
@@ -211,6 +237,10 @@ object WatchStore {
             .putString("pending", s.pending.entries.joinToString(",") {
                 "${it.key}:${it.value.value}:${it.value.rev}"
             })
+            .putString("alarms", s.alarms.entries.joinToString(",") { "${it.key}:${hex(it.value)}:0" })
+            .putString("pendingAlarms", s.pendingAlarms.entries.joinToString(",") {
+                "${it.key}:${hex(it.value.alarm)}:${it.value.rev}"
+            })
             .putInt("rev", s.rev)
             .putLong("lastSync", s.lastSync)
             .putLong("lastSeen", s.lastSeen)
@@ -222,6 +252,18 @@ object WatchStore {
         if (s.settings.isEmpty()) edit.remove(KEY_SCHEMA)
         edit.apply()
     }
+
+    private fun hex(alarm: Alarm) = alarm.encode().joinToString("") { "%02x".format(it) }
+
+    /** "id:hex:rev,..." */
+    private fun decodeAlarms(text: String): Map<Int, PendingAlarm> =
+        text.split(',').filter { it.isNotBlank() }.mapNotNull { item ->
+            val p = item.split(':')
+            val bytes = p.getOrNull(1)?.chunked(2)?.mapNotNull { it.toIntOrNull(16)?.toByte() }
+            val alarm = bytes?.let { Alarm.decode(it.toByteArray()) }
+            val id = p[0].toIntOrNull()
+            if (id != null && alarm != null) id to PendingAlarm(alarm, p.getOrNull(2)?.toIntOrNull() ?: 0) else null
+        }.toMap()
 
     /** "id:a[:b],..." */
     private fun decodeMap(text: String): Map<Int, Pair<Int, Int>> =

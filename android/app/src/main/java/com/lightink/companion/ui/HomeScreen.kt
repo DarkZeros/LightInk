@@ -116,7 +116,7 @@ private fun Tabs(state: WatchState, permissionsGranted: Boolean, bottom: Dp) {
     ScrollableTabRow(selectedTabIndex = pager.currentPage.coerceAtMost(titles.lastIndex), edgePadding = 8.dp) {
         titles.forEachIndexed { i, title ->
             // A dot on the groups with changes still waiting for the watch
-            val waiting = groups[title]?.any { it.id in state.pending } == true
+            val waiting = groups[title]?.any { state.isPending(it.id) } == true
             Tab(
                 selected = pager.currentPage == i,
                 onClick = { scope.launch { pager.animateScrollToPage(i) } },
@@ -301,10 +301,10 @@ private fun Paired(state: WatchState) {
             style = MaterialTheme.typography.bodyMedium,
         )
     }
-    if (state.pending.isNotEmpty()) {
+    if (state.pendingCount > 0) {
         HorizontalDivider()
         Text(
-            "${state.pending.size} change(s) waiting for the watch. They apply at its next " +
+            "${state.pendingCount} change(s) waiting for the watch. They apply at its next " +
                 "sync, or right away with Bluetooth › Sync now on the watch.",
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -355,7 +355,8 @@ private fun SettingsCard(state: WatchState, settings: List<Protocol.Setting>) {
     Card(Modifier.fillMaxWidth()) {
         settings.forEachIndexed { i, setting ->
             if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-            SettingRow(setting, state.value(setting.id), pending = setting.id in state.pending)
+            if (setting.kind == Protocol.Kind.ALARM) AlarmRow(state, setting)
+            else SettingRow(setting, state.value(setting.id), pending = setting.id in state.pending)
         }
     }
 }
@@ -384,7 +385,7 @@ private fun SettingRow(setting: Protocol.Setting, value: Int?, pending: Boolean)
                 Protocol.Kind.INT -> Stepper(v.toString(), { set(v - 1) }, { set(v + 1) })
                 Protocol.Kind.TZ_MINUTES -> Stepper(utcOffset(v), { set(v - 15) }, { set(v + 15) })
                 Protocol.Kind.BLOB -> {} // Stored on the watch only, never in the schema
-
+                Protocol.Kind.ALARM -> {} // AlarmRow
             }
         },
     )

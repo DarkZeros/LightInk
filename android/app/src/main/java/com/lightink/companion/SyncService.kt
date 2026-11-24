@@ -350,8 +350,8 @@ class SyncService : Service() {
     private fun notice(s: WatchState): Notice? = when {
         s.pairing && s.codeRequested -> Notice("Pairing with the watch", "Type the code shown on the watch")
         s.pairing -> Notice("Pairing with the watch", "Waiting for the watch")
-        s.pending.isNotEmpty() ->
-            Notice("${s.pending.size} change(s) waiting for the watch", "They apply at its next sync")
+        s.pendingCount > 0 ->
+            Notice("${s.pendingCount} change(s) waiting for the watch", "They apply at its next sync")
         s.alwaysReachable && s.paired -> Notice("LightInk", "The watch can sync any time", quiet = true)
         else -> null
     }

@@ -35,7 +35,7 @@ object Protocol {
         byteArrayOf('L'.code.toByte(), 'K'.code.toByte(), VERSION.toByte(), flags.toByte()) +
             le32(token)
 
-    enum class Kind { BOOL, INT, ENUM, TZ_MINUTES, BLOB }
+    enum class Kind { BOOL, INT, ENUM, TZ_MINUTES, BLOB, ALARM }
 
     data class Setting(
         val id: Int,
@@ -76,6 +76,7 @@ object Protocol {
         val batteryPermille: Int,
         val watchTime: Long, // UTC seconds
         val values: Map<Int, Int>,
+        val alarms: Map<Int, Alarm>,
     )
 
     /** state: version u8, flags u8, token u32, schema hash u32, ack rev u16,
@@ -83,6 +84,7 @@ object Protocol {
     fun parseState(data: ByteArray): State {
         val r = Reader(data)
         require(r.u8() == VERSION) { "state version" }
+        val alarms = LinkedHashMap<Int, Alarm>()
         return State(
             flags = r.u8(),
             token = r.u32(),
@@ -91,12 +93,13 @@ object Protocol {
             batteryMv = r.u16(),
             batteryPermille = r.u16(),
             watchTime = r.u32(),
-            values = parseRecords(r),
+            values = parseRecords(r, alarms),
+            alarms = alarms,
         )
     }
 
     /** pending: version u8, rev u16, then value records */
-    fun pending(rev: Int, changes: Map<Int, Int>): ByteArray {
+    fun pending(rev: Int, changes: Map<Int, Int>, alarms: Map<Int, Alarm> = emptyMap()): ByteArray {
         val out = ArrayList<Byte>()
         out += VERSION.toByte()
         out += le16(rev).toList()
@@ -104,6 +107,11 @@ object Protocol {
             out += id.toByte()
             out += 4.toByte()
             out += le32(v.toLong()).toList()
+        }
+        for ((id, alarm) in alarms) {
+            out += id.toByte()
+            out += Alarm.SIZE.toByte()
+            out += alarm.encode().toList()
         }
         return out.toByteArray()
     }
@@ -131,10 +139,10 @@ object Protocol {
 
     /**
      * Value records, the same format the watch keeps in its flash: id u8, length u8,
-     * data. Numbers are signed little endian of 1, 2 or 4 bytes; other records (raw
-     * structs the app has no use for) are skipped.
+     * data. Numbers are signed little endian of 1, 2 or 4 bytes, alarms [Alarm.SIZE]
+     * bytes; other records are skipped.
      */
-    private fun parseRecords(r: Reader): Map<Int, Int> {
+    private fun parseRecords(r: Reader, alarms: MutableMap<Int, Alarm>): Map<Int, Int> {
         val values = LinkedHashMap<Int, Int>()
         while (r.remaining() >= 2) {
             val id = r.u8()
@@ -146,6 +154,8 @@ object Protocol {
                 for (i in 0 until len) v = v or ((data[i].toInt() and 0xFF) shl (8 * i))
                 val shift = 32 - 8 * len
                 values[id] = (v shl shift) shr shift
+            } else if (len == Alarm.SIZE) {
+                Alarm.decode(data)?.let { alarms[id] = it }
             }
         }
         return values

@@ -3,6 +3,9 @@ package com.lightink.companion
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 /** Byte layouts as firmware/main/settings_table.cpp and ble.cpp write them. */
 class ProtocolTest {
@@ -85,6 +88,63 @@ class ProtocolTest {
             Protocol.pending(7, linkedMapOf(1 to -120, 20 to 1)),
         )
         assertArrayEquals(bytes(2, 0, 0), Protocol.pending(0, emptyMap()))
+    }
+
+    // A weekly alarm as the firmware's struct has it: on, Chirp, vibration, 5 min, 07:30,
+    // Monday to Friday, 2/3/2026, started at minute 0x01020304
+    private val alarmBytes = bytes(1, 1, 2, 1, 3, 7, 30, 0x3E, 2, 3, 56, 0, 4, 3, 2, 1)
+    private val alarm = Alarm(
+        true, Alarm.Mode.WEEKLY, 2, true, Alarm.Ring.MIN5, 7, 30, 0x3E, LocalDate.of(2026, 3, 2), 0x01020304,
+    )
+
+    @Test
+    fun alarmLayout() {
+        assertEquals(alarm, Alarm.decode(alarmBytes))
+        assertArrayEquals(alarmBytes, alarm.encode())
+        // Not an alarm: mode, ring, hour, date, size
+        assertEquals(null, Alarm.decode(alarmBytes.clone().also { it[1] = 4 }))
+        assertEquals(null, Alarm.decode(alarmBytes.clone().also { it[4] = 4 }))
+        assertEquals(null, Alarm.decode(alarmBytes.clone().also { it[5] = 24 }))
+        assertEquals(null, Alarm.decode(alarmBytes.clone().also { it[9] = 13 }))
+        assertEquals(null, Alarm.decode(alarmBytes.copyOf(15)))
+    }
+
+    @Test
+    fun alarmsTravel() {
+        assertArrayEquals(
+            bytes(2, 9, 0) + bytes(20, 4) + le32(1) + bytes(70, 16) + alarmBytes,
+            Protocol.pending(9, mapOf(20 to 1), mapOf(70 to alarm)),
+        )
+        val s = Protocol.parseState(bytes(2, 0) + ByteArray(18) + bytes(4, 1, 8) + bytes(71, 16) + alarmBytes)
+        assertEquals(mapOf(4 to 8), s.values)
+        assertEquals(mapOf(71 to alarm), s.alarms)
+    }
+
+    @Test
+    fun alarmsRing() {
+        val zone = ZoneId.of("Europe/Madrid")
+        fun minute(d: Int, h: Int, m: Int) =
+            ZonedDateTime.of(2026, 11, d, h, m, 0, 0, zone).toEpochSecond() / 60
+        // Tuesday 24 November 2026
+        assertEquals(minute(24, 7, 30), alarm.next(minute(24, 7, 29), zone))
+        assertEquals(minute(25, 7, 30), alarm.next(minute(24, 7, 30), zone))
+        assertEquals(minute(30, 7, 30), alarm.next(minute(27, 8, 0), zone)) // Over the weekend
+        assertEquals(null, alarm.copy(enabled = false).next(minute(24, 7, 0), zone))
+        assertEquals(null, alarm.copy(days = 0).next(minute(24, 7, 0), zone))
+
+        val timer = alarm.copy(mode = Alarm.Mode.TIMER, hour = 0, minute = 10).switchedOn(minute(24, 10, 0), zone)
+        assertEquals(minute(24, 10, 10), timer.next(minute(24, 10, 9), zone))
+        assertEquals(null, timer.next(minute(24, 10, 10), zone))
+        val repeat = timer.copy(mode = Alarm.Mode.REPEAT)
+        assertEquals(minute(24, 10, 20), repeat.next(minute(24, 10, 10), zone))
+        assertEquals(null, repeat.copy(minute = 0).next(minute(24, 10, 10), zone))
+
+        // A date that passed moves to the next one
+        val single = alarm.copy(mode = Alarm.Mode.SINGLE, enabled = false)
+        assertEquals(LocalDate.of(2026, 11, 24), single.switchedOn(minute(24, 7, 0), zone).date)
+        assertEquals(LocalDate.of(2026, 11, 25), single.switchedOn(minute(24, 7, 30), zone).date)
+        val later = single.copy(date = LocalDate.of(2026, 12, 25))
+        assertEquals(later.date, later.switchedOn(minute(24, 7, 30), zone).date)
     }
 
     @Test
