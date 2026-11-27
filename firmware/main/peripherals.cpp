@@ -12,6 +12,7 @@
 #include "Arduino.h"
 
 void Peripherals::vibrator(const std::vector<int>& pattern) {
+  Power::RcClock rcClock;
   constexpr const gpio_config_t kConf = {
     .pin_bit_mask = (1ULL<<HW::kVibratorPin),
     .mode = GPIO_MODE_OUTPUT,
@@ -47,6 +48,8 @@ struct Speaker {
   static inline std::mutex sPlaying;
   std::lock_guard<std::mutex> playing{sPlaying};
 
+  // Also covers touchManual, and outlives the rail switch of powerLock
+  Power::RcClock rcClock;
   Power::Lock powerLock = Power::Lock(Power::Flag::Speaker);
 
   // RC_FAST stays powered in light sleep (CK8M_FORCE_PU), but the RTC state machine still

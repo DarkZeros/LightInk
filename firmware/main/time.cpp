@@ -1,7 +1,7 @@
 #include "time.h"
+#include "power.h"
 #include "sys/time.h"
 #include "esp32-hal-log.h"
-#include "esp_private/esp_clk.h"
 
 #include <algorithm>
 
@@ -45,7 +45,7 @@ void Time::setTime(const timeval tm) {
 }
 
 void Time::calSet() {
-    esp_clk_slowclk_cal_set(mSettings.mCalibration);
+    Power::setSlowClockCal(mSettings.mCalibration);
 }
 void Time::calUpdate() {
     if (!mSettings.mSync) {

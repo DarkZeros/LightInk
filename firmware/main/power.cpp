@@ -6,8 +6,14 @@
 #include "driver/gpio.h"
 #include "driver/rtc_io.h"
 #include "esp_cpu.h"
+#include "esp_private/esp_clk.h"
+#include "hal/rwdt_ll.h"
+#include "soc/rtc.h"
 #include "xtensa/xtruntime.h"
 #include "xtensa/config/core-isa.h"
+#include "freertos/FreeRTOS.h"
+
+#include <mutex>
 
 #include "esp32-hal-log.h"
 
@@ -23,7 +29,79 @@ namespace {
 
   // Far above the 20 spins measured with both cores hammering it
   constexpr uint32_t kMaxCriticalSpins = 1'000;
+
+#if CONFIG_RTC_CLK_SRC_EXT_OSC
+  constexpr uint32_t kRcNominalCal = (1'000'000ULL << RTC_CLK_CAL_FRACT) / 150'000;
+  // ~0.4 ms. The time runs ~0.3% fast on the RC meanwhile: it is faster in light sleep
+  constexpr uint32_t kRcCalCycles = 64;
+  // ~4 ms each, rtc_clk_cal() gives 0 for a single missing edge. A rail drop (the
+  // Speaker's lock ends just before) stops the input 1.8 to 2.7 ms later, the first
+  // check spans that
+  constexpr uint32_t kXtalCheckCycles = 128;
+  constexpr int kXtalChecks = 3;
+
+  std::mutex sRcMutex;
+  uint32_t sRcUsers{0};
+  uint32_t sXtalCal{0};
+  portMUX_TYPE sRcSwitch = portMUX_INITIALIZER_UNLOCKED;
+
+  // The time so far counts at the old calibration. The RTC WDT counts slow cycles: same
+  // limit on the new clock, from now since its count so far is in the old cycles
+  void setSlowClock(soc_rtc_slow_clk_src_t src, uint32_t cal) {
+    const uint32_t from = rtc_clk_slow_freq_get_hz();
+    portENTER_CRITICAL(&sRcSwitch);
+    esp_clk_slowclk_cal_set(cal);
+    rtc_clk_slow_src_set(src);
+    const uint32_t to = rtc_clk_slow_freq_get_hz();
+    rwdt_ll_write_protect_disable(&RTCCNTL);
+    RTCCNTL.wdt_config1 = uint64_t(RTCCNTL.wdt_config1) * to / from;
+    rwdt_ll_feed(&RTCCNTL);
+    rwdt_ll_write_protect_enable(&RTCCNTL);
+    portEXIT_CRITICAL(&sRcSwitch);
+  }
+#endif
 } // namespace
+
+Power::RcClock::RcClock() {
+#if CONFIG_RTC_CLK_SRC_EXT_OSC
+  std::lock_guard lock{sRcMutex};
+  // Still on the RC if the 32 kHz didn't come back last time
+  if (sRcUsers++ || rtc_clk_slow_src_get() != SOC_RTC_SLOW_CLK_SRC_XTAL32K)
+    return;
+  sXtalCal = esp_clk_slowclk_cal_get();
+  setSlowClock(SOC_RTC_SLOW_CLK_SRC_RC_SLOW, kRcNominalCal);
+  if (const uint32_t cal = rtc_clk_cal(CLK_CAL_RTC_SLOW, kRcCalCycles))
+    esp_clk_slowclk_cal_set(cal);
+  rtc_clk_32k_disable_external();
+#endif
+}
+
+Power::RcClock::~RcClock() {
+#if CONFIG_RTC_CLK_SRC_EXT_OSC
+  std::lock_guard lock{sRcMutex};
+  if (--sRcUsers)
+    return;
+  rtc_clk_32k_enable_external();
+  for (int i = 0; i < kXtalChecks; ++i) {
+    if (rtc_clk_cal(CLK_CAL_32K_XTAL, kXtalCheckCycles)) {
+      setSlowClock(SOC_RTC_SLOW_CLK_SRC_XTAL32K, sXtalCal);
+      return;
+    }
+  }
+  ESP_LOGE("power", "no 32 kHz input, the RTC stays on the RC");
+#endif
+}
+
+void Power::setSlowClockCal(uint32_t cal) {
+#if CONFIG_RTC_CLK_SRC_EXT_OSC
+  std::lock_guard lock{sRcMutex};
+  if (rtc_clk_slow_src_get() != SOC_RTC_SLOW_CLK_SRC_XTAL32K) {
+    sXtalCal = cal;
+    return;
+  }
+#endif
+  esp_clk_slowclk_cal_set(cal);
+}
 
 #include "soc/rtc_periph.h"
 #include "hal/rtc_io_periph.h"
