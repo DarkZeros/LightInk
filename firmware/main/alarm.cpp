@@ -8,6 +8,7 @@
 #include "Arduino.h"
 
 #include "peripherals.h"
+#include "power.h"
 #include "settings.h"
 #include "watchdog.h"
 
@@ -93,6 +94,8 @@ void Alarm::reset(uint32_t now) {
 }
 
 void Alarm::ring(const Cancel& cancel) const {
+    // Also between the sounds and the motor pulses, which hold their own
+    Power::RcClock rcClock;
     const uint32_t start = millis();
     const Cancel stop{[&]{ return bool(cancel) || millis() - start >= ringMs(mRing); }};
 
