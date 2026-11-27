@@ -104,6 +104,9 @@ struct Speaker {
         },
         .deconfigure = false,
     };
+    // ledc_channel_config() waits for duty_start with interrupts off, and it only clears
+    // while the timer runs: one left pending by the last Speaker would hang it
+    LEDC.channel_group[kSpeedMode].channel[kChannel].conf1.duty_start = 0;
     ledc_channel_config(&ledc_channel);
 
     // ledc_timer_config_t ledc_timer = {
@@ -130,7 +133,7 @@ struct Speaker {
     const auto dutyBit = calc_resolution(freq);
     uint32_t halfDuty = 1 << (dutyBit - 1);
 
-    ledc_stop(kSpeedMode, kChannel, 0);  // Clear duty_start / sig_out_en first
+    ledc_stop(kSpeedMode, kChannel, 0);  // Output off first (sig_out_en)
     Touch::measureNow();                 // While silent, see touchManual
 
     ledc_timer_config_t ledc_timer = {
