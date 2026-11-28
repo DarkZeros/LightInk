@@ -113,7 +113,8 @@ Core::Core()
     if constexpr (HW::kVersion < 10) {
         // Set all GPIOs to input that we are not using to avoid leaking power
         // This is NEEDED
-        const uint64_t ignore = 0b11110001000000110000100111000010; // Ignore some GPIOs due to resets
+        // Ignore some GPIOs due to resets, and the 32 kHz clock pads (32, 33)
+        const uint64_t ignore = 0b11110001000000110000100111000010 | (0b11ull << 32);
         for (int i = 0; i < GPIO_NUM_MAX; i++) {
             if ((ignore >> i) & 0b1)
                 continue;
