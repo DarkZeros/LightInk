@@ -1,0 +1,4 @@
+# V5 board (ESP32-PICO-V3), on top of sdkconfig.defaults:
+# idf.py -B build/v5 -D SDKCONFIG=build/v5/sdkconfig -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.v5" build
+CONFIG_LIGHTINK_HW_VERSION=5
+CONFIG_ESP32_REV_MIN_3=y

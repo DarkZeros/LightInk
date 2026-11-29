@@ -7,7 +7,11 @@
 #if CONFIG_IDF_TARGET_ESP32S3
 #define HW_VERSION 10 // First WIP board
 #else
-#define HW_VERSION 4 // Last board fully working
+#define HW_VERSION CONFIG_LIGHTINK_HW_VERSION // 4: last board fully working
+#endif
+
+#if HW_VERSION == 5 && CONFIG_ESP32_REV_MIN_FULL < 300
+#error "HW_5 is an ESP32-PICO-V3: set the minimum ESP32 revision to v3.0 (sdkconfig.defaults.v5)"
 #endif
 
 enum class HW_chips {ESP_32, ESP_32_S3};
@@ -60,6 +64,9 @@ struct HW_1 {
     constexpr static uint8_t kSpeakerPin = 26;
     constexpr static uint8_t kVibratorPin = 27;
     constexpr static uint8_t kVoltageSelectPin = 13;
+
+    // Left out of the cold-boot input loop: U0TXD, the PICO-D4 flash, missing GPIOs, 32 kHz pads
+    constexpr static uint64_t kKeepGpios = 0b11110001000000110000100111000010 | (0b11ull << 32);
 
     // Unused but available in V1 and V2
     // constexpr static uint8_t kRtcIntPin = 32;
@@ -138,6 +145,24 @@ struct HW_4 : public HW_3 {
     constexpr static uint8_t kVoltageSelectPin = 4; // RTC required
 };
 
+// Tentative changes for ECOV3 chip (ESP32-PICO-V3)
+struct HW_5 : public HW_4 {
+    constexpr static uint8_t kVersion = 5;
+    constexpr static bool kHasGps = false;
+
+    // GPIO18/23 are NC. GPIO7/8 are VDD_SDIO pads (off in deep sleep, pulled up at reset):
+    // fine for CS and DC, RES has a 100k pull-up so it needs an always powered pad
+    struct Display {
+        constexpr static uint8_t Cs = 7;
+        constexpr static uint8_t Res = 5;
+        constexpr static uint8_t Dc = 8;
+        constexpr static uint8_t Busy = 35; // RTC required // Input only pin
+    };
+
+    // GPIO7/8 are free; the in-package flash uses unbonded pads such as GPIO18 (WP), skip 18 and 23
+    constexpr static uint64_t kKeepGpios = (HW_4::kKeepGpios & ~(0b11ull << 7)) | (1ull << 18) | (1ull << 23);
+};
+
 // New board based on ESP32-S3-FN8
 struct HW_10 {
     constexpr static uint8_t kVersion = 10;
@@ -148,6 +173,7 @@ struct HW_10 {
     constexpr static bool kHasRadio = true;
     constexpr static bool kHasGps = true;
     constexpr static bool kHasDisplayBusyWake = true;
+    constexpr static uint64_t kKeepGpios = ~0ull; // No cold-boot input loop
 
     struct Touch {
         enum PadNames {BotR /*Down*/, TopR /*Up*/, TopL /*Menu*/, BotL /*Back*/};

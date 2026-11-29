@@ -28,7 +28,8 @@ Other useful `idf.py` commands: `idf.py build`, `idf.py flash`, `idf.py monitor`
 
 ### Targets and config
 
-- Two targets: **esp32** (older HW, up to board v4) and **esp32s3** (current WIP board, v10). Per-target defaults live in `sdkconfig.defaults.esp32` / `sdkconfig.defaults.esp32s3`; the active config is `sdkconfig` (gitignored, regenerated).
+- Two targets: **esp32** (boards v1–v5, picked by `CONFIG_LIGHTINK_HW_VERSION`, default 4) and **esp32s3** (current WIP board, v10). Per-target defaults live in `sdkconfig.defaults.esp32` / `sdkconfig.defaults.esp32s3`; the active config is `sdkconfig` (gitignored, regenerated).
+- The V5 board (ESP32-PICO-V3, chip v3.0) builds with the `sdkconfig.defaults.v5` overlay, in its own build dir: `idf.py -B build/v5 -D SDKCONFIG=build/v5/sdkconfig -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.v5" build`.
 - Partition table is custom (`partitions.csv`): two 1.5M OTA slots and no factory, `ota_0` boots when `otadata` is blank.
 - `main/secrets.cpp` is **gitignored** — it defines `kWifiNetworks` and `kSignals` (declared in `main/secrets.h`) and holds the real WiFi passwords and radio codes. `main/CMakeLists.txt` creates it from the tracked `main/secrets.default.cpp` (placeholders) when it is missing and never overwrites it. When `secrets.h` changes, update `secrets.default.cpp` in the same commit: it is not compiled once a local `secrets.cpp` exists.
 
@@ -55,7 +56,7 @@ To update the clock every minute without a full ESP32 boot (~1ms of CPU on-time)
 
 ### Hardware abstraction — `main/hardware.h`
 
-All board revisions (v1–v4 ESP32, v10 ESP32-S3) are `constexpr struct`s (`HW_1`..`HW_10`) selected at compile time via `HW_VERSION` (derived from the IDF target). Pin assignments and capability flags (`kHasRadio`, `kHasGps`, `kHasDisplayBusyWake`, `kHasLowVoltage`, ...) are `constexpr`, so board-specific code is guarded with `if constexpr (HW::kHasGps)` etc. and compiled away for boards that lack the feature. Use `HW::` and these flags rather than hardcoding pins or `#ifdef`s.
+All board revisions (v1–v4 PICO-D4, v5 PICO-V3, v10 ESP32-S3) are `constexpr struct`s (`HW_1`..`HW_10`) selected at compile time via `HW_VERSION` (10 on the S3, `CONFIG_LIGHTINK_HW_VERSION` on the ESP32). Pin assignments and capability flags (`kHasRadio`, `kHasGps`, `kHasDisplayBusyWake`, `kHasLowVoltage`, ...) are `constexpr`, so board-specific code is guarded with `if constexpr (HW::kHasGps)` etc. and compiled away for boards that lack the feature. Use `HW::` and these flags rather than hardcoding pins or `#ifdef`s.
 
 ### Subsystems (one class each, all owned by `Core`)
 
@@ -91,6 +92,6 @@ WiFi/NTP/geolocation live in `Core::NTPSync()` (`core.cpp`): connects via creden
 
 ## Working on power-sensitive code
 
-Before changing anything in the wake path, sleep configuration, GPIO setup, or the `uSpi`/wake-stub code, understand that correctness here is measured in microamps. Leaving a GPIO floating, a peripheral rail on, or a wake source armed can multiply idle consumption by orders of magnitude. The first-boot block in `Core::Core()` deliberately forces unused GPIOs to input, and `turnOffGpio()` in `deep_sleep.cpp` releases display pins before sleep — preserve these patterns.
+Before changing anything in the wake path, sleep configuration, GPIO setup, or the `uSpi`/wake-stub code, understand that correctness here is measured in microamps. Leaving a GPIO floating, a peripheral rail on, or a wake source armed can multiply idle consumption by orders of magnitude. The first-boot block in `Core::Core()` deliberately forces unused GPIOs to input, except `HW::kKeepGpios` (UART TX, the in-package flash, the 32 kHz pads; on the PICO-V3 the flash sits on the unbonded GPIO18/23, so touching them kills it), and `turnOffGpio()` in `deep_sleep.cpp` releases display pins before sleep — preserve these patterns.
 
 Flash writes need the high rail: on HW v4 with no `Power::Lock` held the rail drops to ~1.9 V, where reads still work but NVS program/erase silently fail (the write returns OK, the data reads back as missing; measured 2026-11-09). Write flash through `Storage::` (`storage.cpp`), which holds `Power::Flag::Flash` and waits out the ramp; WiFi and the BT stack already run under their own locks.
