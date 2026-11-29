@@ -29,6 +29,7 @@ namespace uSpi {
     gpio_mode_output<HW::Spi::Mosi>(); // NEEDED FOR HW_V3
 
 #if (HW_VERSION < 10)
+    gpio_mode_output<HW::Display::Cs>(); // NEEDED FOR HW_V5
     rom_gpio_matrix_out(HW::Spi::Sck, VSPICLK_OUT_IDX, false, false);
     rom_gpio_matrix_out(HW::Spi::Mosi, VSPID_IN_IDX, false, false);
     rom_gpio_matrix_out(HW::Display::Cs, VSPICS0_OUT_IDX, false, false);

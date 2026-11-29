@@ -1,3 +1,16 @@
+menu "LightInk board"
+
+config LIGHTINK_HW_VERSION
+    int "ESP32 board version (HW_n in main/hardware.h)"
+    depends on IDF_TARGET_ESP32
+    range 1 5
+    default 4
+    help
+        4 is the ESP32-PICO-D4 watch. 5 is the ESP32-PICO-V3 board, which also needs
+        the minimum ESP32 revision v3.0: build it with sdkconfig.defaults.v5.
+
+endmenu
+
 menu "LightInk debug trace"
 
 config LIGHTINK_TRACE
