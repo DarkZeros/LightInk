@@ -14,10 +14,14 @@ namespace {
 
   RTC_DATA_ATTR bool kListening {false};
 
+  // The Wio-SX1262 clock is a TCXO powered from DIO3 (1.7-3.3 V): without it XOSC never starts.
+  // DIO3 must stay 200 mV under the supply, so the minimum also works on the 1.9 V rail
+  constexpr float kTcxoVoltage = 1.7f;
+
   // The chip only takes its setup in standby: standby() wakes it up or stops a reception
   int16_t beginLora() {
     kRadio.standby();
-    return kRadio.begin(434.0, 125.0, 9, 7, 0x12, 10, 8, 0, false);
+    return kRadio.begin(434.0, 125.0, 9, 7, 0x12, 10, 8, kTcxoVoltage, false);
   }
 }
 
@@ -29,7 +33,7 @@ OOK::OOK(uint32_t bitUsDuration, float freq, int8_t minPower, int8_t maxPower)
   if constexpr (!HW::kHasRadio)
     return;
   kRadio.standby(); // As beginLora()
-  if (int16_t err = kRadio.beginFSK(freq, 4.8f, 5.f, 156.2f, mMinPower)) {
+  if (int16_t err = kRadio.beginFSK(freq, 4.8f, 5.f, 156.2f, mMinPower, 16, kTcxoVoltage)) {
     ESP_LOGE("Radio", "OOK error: %d", err);
   }
   // kRadio.setFrequency(freq); // Initially set to correct freq already
