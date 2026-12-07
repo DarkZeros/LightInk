@@ -150,6 +150,23 @@ struct HW_5 : public HW_4 {
     constexpr static uint8_t kVersion = 5;
     constexpr static bool kHasGps = false;
 
+    // Gps::set() still drives and holds Vcc: keep it off GPIO12, the vibrator
+    struct Gps {
+        constexpr static uint8_t Rx = -1;
+        constexpr static uint8_t Vcc = -1;
+        constexpr static auto BaudRate = 115200;
+    };
+
+    // Pads 8/7/6 = DIO1, MISO, BUSY in U9's order
+    struct Lora {
+        constexpr static uint8_t Cs = 26; // Pad 15 // RTC required
+        constexpr static uint8_t Res = 21; // Pad 42
+        constexpr static uint8_t Busy = 37; // Pad 6 // Input only pin
+        constexpr static uint8_t Dio1 = 39; // Pad 8 // IRQ // RTC required // Input only pin
+    };
+
+    constexpr static uint8_t kVibratorPin = 12; // Pad 18 // VDD_SDIO strap: Q3's 100k base pull-down keeps it low
+
     // GPIO18/23 are NC. GPIO7/8 are VDD_SDIO pads (off in deep sleep, pulled up at reset):
     // fine for CS and DC, RES has a 100k pull-up so it needs an always powered pad
     struct Display {
