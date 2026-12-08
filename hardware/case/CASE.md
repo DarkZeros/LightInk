@@ -14,8 +14,11 @@ I took it and edited on top:
 
 # Versions
 
-I uploaded all the versions I have saved, though I recomend the V14 for production.
-I have access to all the history in onShape. [OnShape Link](https://cad.onshape.com/documents/3c40abaf85090b07c79fcd27/w/1896b3b0cd361c4ac062c341/e/53d3942db51d4a936ae92a33?renderMode=0&uiState=6a01215aa6802a2ad2a4acb3)
+I uploaded all the versions I have saved, though I recomend the V14 for production (V4 board)
+and the V15 for the V5 board.
+I have access to all the history in onShape.
+
+- V15: for the V5 board. V14 2 mm shorter at 12 o'clock, with the front deeper for the new solar cell. [OnShape Link](https://cad.onshape.com/documents/3c40abaf85090b07c79fcd27/w/1896b3b0cd361c4ac062c341/e/53d3942db51d4a936ae92a33?renderMode=0&uiState=6a01215aa6802a2ad2a4acb3)
 
 # Important things
 
