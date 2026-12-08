@@ -1,6 +1,6 @@
 """One set of parts for both bands: matching networks that serve 433.92 and 868 MHz at once.
 
-    python3 dualband.py [antenna ...]           search, adds them to dualband.json (default: ours lcsc)
+    python3 dualband.py [antenna ...]           search, adds them to dualband.json (default: ours)
     python3 dualband.py table                   markdown tables from dualband.json
     python3 dualband.py tune wrist.s1p [free.s1p]   the same search on NanoVNA sweeps
 
@@ -328,7 +328,7 @@ def main(argv):
         return
     path = os.path.join(HERE, "dualband.json")
     out = json.load(open(path)) if os.path.exists(path) else {}
-    ants = argv or ["ours", "lcsc"]
+    ants = argv or ["ours"]
     with ProcessPoolExecutor(jobs) as ex:
         for ant in ants:
             out[ant] = search(ant, ex)

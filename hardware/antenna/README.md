@@ -8,8 +8,9 @@ Two-layer helices for the Wio-SX1262 (HF module, no IPEX) on the 0.6 mm board:
   About 7 dB below the dual-band helix.
 - **Dual-band helix, no parts**: 32.4 × 8.4 mm plus 5 mm to the ground, both bands,
   matched by a copper loop. The best, but 14 mm tall: it does not fit V5.
-- **16-turn helix with a part set per band** (further down): the best single-band
-  numbers, but the BOM decides the band.
+
+Both are measured against a reference: a uniform 16-turn helix with the best part set
+for each band (further down).
 
 ![V5 strip helix footprint](LightInk_SmallHelix_27x6.png)
 
@@ -18,20 +19,19 @@ Two-layer helices for the Wio-SX1262 (HF module, no IPEX) on the 0.6 mm board:
 | `LightInk_SmallHelix_27x6_easyeda.json` | EasyEDA Std: *File › Open › EasyEDA Source*. A PCB with the footprint and the copper-pour cutouts (top and bottom). Select all, copy, paste into the V5 PCB. |
 | `LightInk_SmallHelix_27x6_symbol_easyeda.json` | Its EasyEDA Std schematic symbol, one pin per pad: 1 `ANT` (feed), 2 `GND`, 3 `L3_TIP`, 4 `L3_ANT`, 5 `L4_ANT`. Open it, then *Save* to the library; footprint `LIGHTINK_SMALLHELIX_27X6`. |
 | `LightInk_SmallHelix_27x6.kicad_mod` | The same for KiCad, with a keep-out zone. |
-| `LightInk_DualHelix_32x8*` `LightInk_Helix_32x6*` | The same for the dual-band and the 16-turn helix. |
+| `LightInk_DualHelix_32x8*` | The same for the dual-band helix. |
 | `multiport.py` | A helix with a part's gap (or the loop's end) as extra ports in openEMS: any part there, from one run per port. |
 | `momports.py` | MoM with a port in every turn's top trace: where an inductor in the helix splits the two modes as needed, for many helices at once (the V5 strip helix came from it). |
 | `dualmode.py` `dualmode.json` | MoM screening of dual-band helices, copper loop and copper networks on openEMS runs. |
 | `loopfit.py` | The copper loop on an openEMS run: impedance from a capped run, the loop's tap and inductance, totals. |
-| `dualband.py` `dualband.json` | The best fixed part networks for both bands (for comparison), also from VNA sweeps. |
+| `dualband.py` `dualband.json` | The best fixed part networks for both bands on the reference helix, also from VNA sweeps. |
 | `tune.py` | Matching parts (real LCSC parts) from VNA measurements, one band. |
-| `fdtd.py` | openEMS model of the antennas on the watch board. |
-| `compare.py` | Antennas compared, matching parts chosen from `parts_z.json` (tables below). |
+| `fdtd.py` | openEMS model of the helices on the watch board. |
+| `compare.py` `options.json` | The reference helix with its best real parts per band: the yardstick of `dualband.py` and `dualmode.py`. |
 | `parts.py` `parts_z.json` | The LCSC parts and their impedance from Murata's S-parameters. |
-| `mom.py` `helix.py` `match.py` `study.py` `design.py` `validate.py` | The thin-wire MoM used to design them. |
-| `lcsc_helix.py` `spring.py` | MoM of the LCSC library helix and of the external spring. |
+| `mom.py` `helix.py` `match.py` `validate.py` | The thin-wire MoM used to design them, and the matching maths. |
 | `gen_footprint.py` | Writes the footprints and the previews from the simulated geometry. |
-| `fdtd_*.json` `spring.json` `lcsc_helix.json` `options.json` | Simulation results. |
+| `fdtd_*.json` | openEMS results: the V5 strip helix (`z3.45g2t_…_L24`, with its parts), the dual-band helix without and with its loop (`z8.4g5t_…`), the reference helix (`fdtd_433_*`, `fdtd_868_*`). |
 
 ## V5 strip helix, two inductors
 
@@ -94,7 +94,7 @@ at 868 MHz, 5.5 dB detuned.
 ### Expected performance
 
 openEMS on the wrist, the measured impedance of the two parts, the shunt part with a
-0.3 nH via to the pour. Totals as for the other antennas (fraction of the module's
+0.3 nH via to the pour. Totals as for the dual-band helix (fraction of the module's
 50 Ω power that is radiated).
 
 | | 433.92 MHz | 868 MHz |
@@ -213,11 +213,15 @@ n² falls as the loop moves up from the ground edge: 0.6 at 1 mm, 0.45 at 2 mm, 
 
 ### Placement
 
-As for the 16-turn helix (below), with the smaller keep-out:
 - At the top edge of the board, the outer via row on the edge.
-- No copper on any layer between the outer via row and the ground pour, over the full length.
-- Nothing metal close.
-- Module ANT to pad 1: a short 50 Ω line.
+- No copper on any layer between the outer via row and the ground pour, over the full
+  length. The cutouts in the EasyEDA file do this.
+- Nothing metal over or under it if possible: battery, display FPC, buzzer, screws.
+- Module ANT to pad 1: a short 50 Ω line. On 0.6 mm FR4: coplanar with ground, 0.8 mm
+  wide with 0.2 mm gaps (bottom layer solid ground, a row of vias each side), or a
+  1.16 mm microstrip.
+- The simulation assumes a 34 × 36 mm ground with the helix along its top edge. A
+  different ground changes the tuning, not the method.
 
 ### Expected performance
 
@@ -235,12 +239,12 @@ or down in frequency (case, display, wrist), the worse of the two.
 | Radiation efficiency on the wrist | 1.46 % | 2.41 % |
 
 Off the wrist the modes move up (best match at 464 and 893 MHz): 433 MHz is no better
-than the 16-turn helix with its 433 set (−20.0 dB off the wrist), 868 MHz 2 dB below
+than the reference helix with its 433 set (−20.0 dB off the wrist), 868 MHz 2 dB below
 its 868 set. The wrist pulls the modes into the bands, so tune on the wrist.
 
 ### Compared with part networks
 
-On the wrist, the same totals. Fixed networks on the 16-turn helix: the best of every
+On the wrist, the same totals. Fixed networks on the reference helix: the best of every
 topology up to that many parts (`dualband.py`), real LCSC parts at their worst
 tolerance corner.
 
@@ -248,12 +252,12 @@ tolerance corner.
 |---|---|---|---|
 | **Dual-band helix, copper loop** | **0** | **−18.6 / −16.9 dB** | −21.9 / −20.8 dB |
 | Dual-band helix, an 11 nH 0402 at pad 1 instead of the loop (Q 50) | 1 | −18.6 / −17.0 dB | −20.9 / −19.6 dB |
-| 16-turn helix, one fixed network | 1 | −30.5 / −24.0 dB | −31.1 / −24.2 dB |
+| Reference helix, one fixed network | 1 | −30.5 / −24.0 dB | −31.1 / −24.2 dB |
 | | 2 | −23.2 / −17.9 dB | −23.3 / −18.8 dB |
 | | 3 | −21.8 / −16.7 dB | −22.1 / −17.0 dB |
 | | 4 | −20.6 / −15.8 dB | −22.0 / −16.9 dB |
 | | 6 | −20.5 / −15.2 dB | −22.2 / −16.3 dB |
-| 16-turn helix, a part set per band (BOM change) | 2 | −18.6 / −13.1 dB | |
+| Reference helix, a part set per band (BOM change) | 2 | −18.6 / −13.1 dB | |
 
 With no parts the dual-band helix matches the single-band set at 433 MHz and beats
 every fixed network there by 2–12 dB. At 868 MHz it is level with the 3-part network,
@@ -280,7 +284,8 @@ Extra copper elements (a series meander, more loops, pads to the ground) gain un
 
 2 × 433.92 = 867.84 MHz is inside the 868 MHz band, so any antenna that serves both
 bands without switching radiates the 433 MHz harmonic about as well as the carrier
-(+1.6 dB here, against −28 dB with the 433 MHz part set, whose low-pass stops it). The
+(+1.6 dB here, against −28 dB with the reference helix's 433 MHz part set, whose
+low-pass stops it). The
 module's filter is built for 868–930 MHz and passes it. What leaves the watch is then
 the PA's own 2nd harmonic: measure it (an SDR at 867.84 MHz while sending at
 433.92 MHz) against the spurious limit of EN 300 220, and lower the 433 MHz power if
@@ -303,177 +308,71 @@ pour next to it, the loop in place), the watch closed and on the wrist:
   If a part ever helps, cut the loop at pad 2 and fit an 0402 inductor across the cut
   (it adds to the loop's L).
 
-## 16-turn helix, one part set per band
+## Reference: 16-turn helix with a part set per band
 
-![footprint](LightInk_Helix_32x6.png)
+The yardstick for the two designs (`compare.py`, `options.json`; `dualband.py` and
+`dualmode.py` score against it): a uniform helix, 16 turns, 31.4 × 5.4 mm between via
+centres, 1.0 mm traces, the ground 8 mm below the inner via row, with the best real
+parts (a pi network at the feed) for each band. It is the best single-band antenna
+found, but the BOM decides the band and it needs 14 mm of board: no footprint is kept.
 
-### Geometry
+| | 433.92 MHz | 868 MHz |
+|---|---|---|
+| Alone, free / wrist (openEMS) | 2.1 − j264 / 4.2 − j214 Ω | 5.0 − j2.6 / 10.6 + j32.4 Ω |
+| Radiation efficiency, free / wrist | 27.3 / 2.9 % | 69.7 / 5.2 % |
+| With its part set, on the wrist / off it | **−18.6** / −20.0 dB | **−13.1** / −8.9 dB |
 
-- 16 turns, pitch 1.9625 mm, 1.0 mm traces (red top, blue bottom), vias 0.3 mm drill / 0.6 mm pad.
-- 31.4 × 5.4 mm between via centres, 32 × 6 mm of copper.
-- Pad 1 (origin) is the feed: the inner row, right end. The open end is the last via on the left.
-- The copper in the footprint is on net `ANT`: name the net between the pi network and pad 1 `ANT`, or rename it.
+- **The wrist dominates.** Every antenna loses about the same to the arm. The thin-wire
+  MoM got the free-space case right but missed this absorption, so its on-wrist totals
+  were 7–11 dB too optimistic: the numbers here are openEMS.
+- At 433 MHz the antenna is a small capacitor and the series inductor's loss is close
+  to its radiation resistance; FR4 loss is the other big one.
+- The 433 MHz part set is a low-pass (shunt C, series L): it radiates the 2nd harmonic
+  28 dB below the carrier on the wrist.
 
-### Placement
+Other antennas, on the same board in openEMS with their best real parts, all came out
+below it (their runs: `git show df1744f:hardware/antenna/`):
+- The LCSC library helix ("ANTENNA 433MHZ HELICAL PCB 0.8MM", 12 turns, 25 × 6 mm):
+  0.6 dB less at 868 MHz, 2.5 dB less at 433 MHz.
+- The V4 meander ("ANTENNA 868MHZ", 10 × 3.2 mm): 15 dB less at 868 MHz; its feed row
+  0.76 mm from the ground pour mirrors its currents.
+- An external spring (20 turns of 0.6 mm wire, 4.25 × 18.5 mm) straight on the module:
+  about 20 dB less. It resonates between the bands (540–680 MHz), so it takes in
+  0.2–2 % of the power.
 
-- At the top edge of the board, the outer via row on the edge.
-- **No copper on any layer** in the keep-out: the antenna plus 8 mm between the inner via row and the ground pour, over the full length. The cutouts in the files do this.
-  Less gap costs a lot: at 4 mm the efficiency roughly halves.
-- Nothing metal over or under it if possible: battery, display FPC, buzzer, screws.
-- The feed: a 1 mm top-layer trace from pad 1 straight down across the gap to the pi network, which sits at the edge of the ground pour. This trace is part of the antenna.
-- Module ANT pin to P1: a short 50 Ω line. On 0.6 mm FR4: coplanar with ground 0.8 mm wide with 0.2 mm gaps (bottom layer solid ground, a row of vias each side), or a 1.16 mm microstrip.
-- The simulation assumes a 34 × 36 mm ground with the antenna along its top edge and the feed 1.3 mm in from the right edge. A different ground changes the tuning, not the method.
+## Measuring with a NanoVNA
 
-### Matching network
-
-```
-module ANT --+-- [ S ] --+-- feed trace -- pad 1
-             |           |
-            [P1]        [P2]
-             |           |
-            GND         GND
-```
-
-Inductors 0603 wirewound (Murata LQW18A), capacitors 0402 C0G (Murata GJM, high Q).
-Each shunt part to the ground pour with its own via. All are JLCPCB extended parts;
-stock is LCSC's on 2026-11-30.
-
-| Band | Set | P1 | S | P2 |
-|---|---|---|---|---|
-| 868 MHz | **wrist** | – | 8.2 nH LQW18AN8N2G80D **C5788432** (9.3k) | 5.6 pF GJM1555C1H5R6BB01D **C161329** (63k) |
-| 868 MHz | both | 4.7 pF GJM1555C1H4R7WB01D C88894 (40k) | 5.6 nH LQW18AS5N6G0ZD C2042054 (2.7k) | 7.5 pF GJM1555C1H7R5BB01D C497526 (9.3k) |
-| 433.92 MHz | **wrist** | 12 pF GJM1555C1H120GB01D **C161305** (16.6k) | 82 nH LQW18AS82NG0CD **C1857995** (3.6k) | – |
-| 433.92 MHz | both | 9.1 pF GJM1555C1H9R1BB01D C497527 (10k) | 100 nH LQW18ANR10G00D C98088 (22.9k) | – |
-
-"Wrist" is tuned for the watch on the wrist, "both" is one set for on and off the
-wrist. The parts were chosen from their measured impedance (Murata S-parameters,
-which include each part's self-resonance and Q), with a 0.3 nH via under each shunt
-part, for the best worst case over the parts' tolerances (from the order code: 2 % for
-these inductors, ±0.05–0.1 pF or 1–2 % for the capacitors). These are starting values: the case, display, battery and the
-real distance to the skin move them, so measure and use `tune.py`.
-
-### Expected performance
-
-openEMS, real parts. Total = the fraction of the module's 50 Ω power that is
-radiated (parts loss, mismatch, antenna and body loss); in brackets the worst
-tolerance corner of the parts.
-
-| Band | Set | On the wrist | Off the wrist | S11 on / off | Bandwidth on the wrist (S11 < −6 dB) |
-|---|---|---|---|---|---|
-| 868 MHz | wrist | **−13.1 dB** (−13.2) | −8.9 dB (−9.0) | −13.6 / −1.0 dB | 42 MHz |
-| 868 MHz | both | −15.5 dB (−15.6) | −4.3 dB (−4.4) | −3.6 / −3.9 dB | 34 MHz |
-| 433.92 MHz | wrist | **−18.6 dB** (−18.9) | −20.0 dB (−20.8) | −13.4 / −0.5 dB | 15 MHz |
-| 433.92 MHz | both | −23.2 dB (−24.0) | −13.6 dB (−14.4) | −2.2 / −3.9 dB | 10 MHz |
-
-- **The wrist dominates.** The antenna alone radiates 70 % (868) and 27 % (433) of its power off the wrist, 5.2 % and 2.9 % on it: the arm absorbs the rest. Every antenna here loses about the same (table below).
-  The thin-wire MoM used for the design got the free-space case right (same efficiency and impedance as openEMS) but missed this absorption, so its on-wrist totals were 7–11 dB too optimistic.
-- **868 MHz** is close to the antenna's self-resonance (869 MHz free, 810 on the wrist): the parts are small, the bandwidth wide, the tolerances do not matter.
-- **433 MHz** is too low for 32 × 6 × 0.6 mm: the antenna is a small capacitor (≈ 2 − j264 Ω) and S an ≈ 85 nH inductor whose loss resistance is close to the antenna's. FR4 loss is the other big one (top and bottom traces 0.6 mm apart keep the field in the board).
-  At 433 MHz a 2 % inductor matters: the S value is critical, and a 5 % part loses up to 6 points of the delivered power in the worst corner.
-- The 433 MHz parts form a low-pass (shunt C, series L): the antenna radiates well at 868 MHz, so this is what keeps the 2nd harmonic (867.8 MHz) down: for the same power at the module pin it is radiated 28 dB below the carrier on the wrist, 18 dB off it. The module's own filter is for 868–930 MHz and does not stop it.
-- At 433 MHz the module's internal output network is not 50 Ω (it is built for 868–930). The match brings the antenna to 50 Ω, the best that can be done without its PA impedance.
-
-## Other antennas, one part set per band
-
-All on the same board (0.6 mm FR4, 34 × 36 mm ground, the wrist 8 mm below), in
-openEMS; each with its best real LCSC parts except the spring, which is connected
-straight to the module as it was used. On the wrist / off the wrist:
-
-| Antenna | Size | Parts | 868 MHz | 433.92 MHz |
-|---|---|---|---|---|
-| **16-turn helix** | 32 × 6 mm | wrist set | **−13.1** / −8.9 dB | **−18.6** / −20.0 dB |
-| | | both set | −15.5 / −4.3 dB | −23.2 / −13.6 dB |
-| LCSC library "ANTENNA 433MHZ HELICAL PCB 0.8MM", 12 turns | 25 × 6 mm | wrist set | −13.7 / −9.5 dB | −21.1 / −16.9 dB |
-| | | both set | −15.3 / −5.2 dB | −23.8 / −14.9 dB |
-| V4 meander ("ANTENNA 868MHZ") | 10 × 3.2 mm | wrist set | −28.0 / −19.0 dB | −31.7 / −24.6 dB |
-| External spring, 20 turns 0.6 mm wire, 4.25 mm, 18.5 mm long | outside the board | none | −38.3 / −33.2 dB | −34.6 / −31.3 dB |
-| The same spring with matching parts (for reference) | | wrist set | −26.9 / −26.0 dB | −21.2 / −29.3 dB |
-
-The antennas alone:
-
-| Antenna | Self-resonance free / wrist | Band | Z free (Ω) | Z wrist (Ω) | Radiation eff. free / wrist |
-|---|---|---|---|---|---|
-| 16-turn helix | 869 / 810 MHz | 868 | 5.0 − j2.6 | 10.6 + j32.4 | 69.7 / 5.2 % |
-| | | 433 | 2.1 − j264 | 4.2 − j214 | 27.3 / 2.9 % |
-| LCSC library helix | 1081 / 1017 MHz | 868 | 3.8 − j85 | 7.4 − j58 | 74.4 / 5.6 % |
-| | | 433 | 2.2 − j324 | 3.9 − j275 | 23.8 / 2.7 % |
-| V4 meander | none below 1.2 GHz | 868 | 2.4 − j174 | 2.6 − j170 | 9.9 / 1.1 % |
-| | | 433 | 3.5 − j381 | 4.1 − j373 | 1.3 / 0.3 % |
-| External spring (free: MoM) | 605 / 538 MHz | 868 | 32 + j1840 | 253 − j3858 | 25.1 / 4.4 % |
-| | | 433 | 0.9 − j305 | 3.7 − j182 | 38.8 / 1.7 % |
-
-- **LCSC library helix**: as good as the 16-turn helix at 868 MHz (0.6 dB on the wrist) and 7 mm shorter, but 2.5 dB worse at 433 MHz, and it resonates at 1.08 GHz, so its 868 MHz match is more tolerance-sensitive (up to 1.2 dB). Its vertical (straight) sections are not what makes the difference: the 16-turn helix built with straight sections gives the same as with slanted ones (MoM).
-- **V4 meander**: 15 dB below the 16-turn helix at 868 MHz. The meander is 10 mm long with its feed row 0.76 mm from the ground pour, which mirrors its currents. Even a perfect lossless match would give only −19.6 dB on the wrist.
-- **External spring**: in the watch it resonates between the bands (540–680 MHz, with the diameter, how it sits and the wrist), so straight on the module it takes in 0.2–2 % of the power (|X| of 180–3900 Ω against 50 Ω): −31 to −38 dB, about 20 dB below the 16-turn helix.
-  With matching parts it would reach −21 dB at 433 MHz on the wrist, still 2.6 dB below the 16-turn helix, and at 868 MHz it sits close to its parallel resonance, which no part set matches well.
-  Its off-wrist rows are MoM: in openEMS the coil (PEC) rings too long without the arm's loss to finish.
-
-The spring (`spring.py`), as measured: 20 turns of 0.6 mm wire, 18.5 mm long, 4–4.5 mm
-outside diameter, modelled along the board's top edge, 1 mm past the board (which ends
-2 mm past the ground), fed from the module's corner with a short lead. MoM, straight
-on the 50 Ω pin:
-
-| Spring | Self-resonance free / wrist | 433 MHz total free / wrist | 868 MHz total free / wrist |
-|---|---|---|---|
-| 4.0 mm, along the edge | 659 / 639 MHz | −32.6 / −30.4 dB | −29.4 / −28.8 dB |
-| 4.25 mm, along the edge | 605 / 586 MHz | −31.3 / −28.9 dB | −33.2 / −32.4 dB |
-| 4.5 mm, along the edge | 558 / 540 MHz | −29.7 / −27.0 dB | −33.6 / −32.3 dB |
-| 4.25 mm, pointing away from the board | 679 / 630 MHz | −28.8 / −25.7 dB | −20.9 / −22.2 dB |
-
-(MoM's wrist numbers miss the body absorption: see the openEMS rows above.)
-
-## Recommendation
-
-- **V5 (6 mm under the top edge): the strip helix with its two inductors**, −25.5 /
-  −24.1 dB on the wrist. If U9 can move 1 mm lower, a 3 mm gap gains about 2.7 dB at
-  868 MHz (MoM; to be checked in openEMS).
-- **Both bands from one board with 14 mm to spare: the dual-band helix with its copper loop**, no parts. On
-  the wrist −18.6 dB at 433.92 MHz, as good as the 16-turn helix with its 433 set, and
-  −16.9 dB at 868 MHz, 3.8 dB below the 16-turn helix with its 868 set. No fixed part
-  network on the 16-turn helix does better at 433 MHz; those with 3–6 parts gain
-  0.2–1.7 dB at 868 MHz and lose 1.9–3.2 dB at 433 MHz. One inductor part instead of the
-  loop gains nothing.
-  Measure the 2nd harmonic at 433 MHz (above), and check the tuning on the real watch.
-- **Only 868 MHz**: the 16-turn helix with the 868 "wrist" set (S 8.2 nH C5788432, P2
-  5.6 pF C161329): −13 dB on the wrist, −9 dB on the table, 42 MHz wide, so the case
-  and the wrist do not detune it out of the band and the part tolerances do not matter.
-  "Both" gives 2.4 dB on the wrist for 4.6 dB on the table; a watch is mostly worn.
-- **Only 433 MHz**: the 16-turn helix with the 433 "wrist" set gives the same as the
-  dual-band helix, narrower (15 MHz) and tolerance-sensitive; the dual-band helix does
-  it with no parts.
-- Of the single-band antennas the 16-turn helix is the best of the four in both bands;
-  the LCSC library helix is the only close one (0.6 dB less at 868 MHz, 2.5 dB less at
-  433 MHz, 7 mm shorter). Not the V4 meander (15 dB less) and not the spring as it was
-  used (about 20 dB less: under 2 % of the power gets into it).
-
-## Tuning the part sets with a NanoVNA
-
-For the 16-turn helix: lay out all three pads (P1, S, P2), whichever set is fitted.
-
-1. Build with S and P2 not placed (P1 does not matter). Solder a short thin coax: centre to the antenna-side pad of S, shield to the P2 ground pad. A ferrite clamp on the coax close to the watch keeps it from becoming part of the antenna.
-2. Calibrate open/short/load at the end of the coax (solder them on a spare coax cut to the same length), or calibrate at the SMA and set the electrical delay until an open at the coax end reads open.
-3. Measure with the watch closed (display, battery, case): once on the wrist, once on the table. Export the S11 (`.s1p`).
-4. `python3 tune.py 868 wrist.s1p table.s1p` (or `R X` pairs instead of files). It prints the best real LCSC parts (measured impedance, tolerances) for the worst of the measurements.
-   `--keep-s <LCSC#>` keeps an inductor already fitted and picks only P1 and P2.
-5. Fit the parts. The final check is received power: transmit from the watch at a fixed distance, read the RSSI on another radio, and try S one value up and down.
+1. Solder a short thin coax at the feed: centre to pad 1 (or to the antenna-side pad of
+   the matching parts, not placed), shield to the ground pour next to it. A ferrite
+   clamp on the coax close to the watch keeps it from becoming part of the antenna.
+2. Calibrate open/short/load at the end of the coax (solder them on a spare coax cut to
+   the same length), or calibrate at the SMA and set the electrical delay until an open
+   at the coax end reads open.
+3. Measure with the watch closed (display, battery, case): once on the wrist, once on
+   the table. Export the S11 (`.s1p`).
+4. `python3 dualband.py tune wrist.s1p table.s1p`: part networks for both bands on the
+   measured antenna (`MAX_PARTS` limits their size). `python3 tune.py 868 wrist.s1p
+   table.s1p`: a pi network (P1, S, P2) for one band; `--keep-s <LCSC#>` keeps an
+   inductor already fitted. Both use the parts' measured impedance and tolerances.
+5. The final check is received power: transmit from the watch at a fixed distance, read
+   the RSSI on another radio, and try the parts one value up and down.
 
 ## Simulation
 
 ### openEMS (`fdtd.py`)
 
-FDTD, openEMS v0.37.0. The model (all antennas): the 0.6 mm FR4 board (εr 4.4,
+FDTD, openEMS v0.37.0. The model: the 0.6 mm FR4 board (εr 4.4,
 tan δ 0.02), 35 µm copper sheets for traces, thin PEC wires for vias, the 34 × 36 mm
 ground as solid metal, a 50 Ω lumped port at the ground edge, 0.25 mm mesh on the
 antenna, PML boundaries, radiation efficiency from the near-to-far-field box over the
 accepted power. Wrist: a 60 × 120 × 40 mm muscle block (εr 56.9 / 55.1, σ 0.81 /
-0.93 S/m at 433 / 868 MHz) 8 mm under the board. The spring's wire is PEC with its
-0.6 mm diameter on a 0.1 mm mesh; its copper loss comes from `spring.py`.
+0.93 S/m at 433 / 868 MHz) 8 mm under the board.
 
-Checks:
+Checks, on the reference helix:
 
-- **The wrist model**: with 1.5 mm skin and 3 mm fat over the muscle (Gabriel's values) the helix's impedance moves by less than 1.5 Ω and the radiation efficiency is 2.8 % (433) and 6.6 % (868), against 2.9 % and 5.2 % on bare muscle. The "wrist" sets then give −18.8 dB and −12.2 dB: the bare muscle block is, if anything, pessimistic.
+- **The wrist model**: with 1.5 mm skin and 3 mm fat over the muscle (Gabriel's values, `layered`) the helix's impedance moves by less than 1.5 Ω and the radiation efficiency is 2.8 % (433) and 6.6 % (868), against 2.9 % and 5.2 % on bare muscle. The "wrist" sets then give −18.8 dB and −12.2 dB: the bare muscle block is, if anything, pessimistic.
 - **The mesh**: the helix at 868 MHz, free, on a 0.35 / 0.25 / 0.18 mm mesh: self-resonance 870 / 872 / 875 MHz, Z 4.98 − j1.3 / 5.0 − j2.6 / 5.1 − j3.9 Ω, radiation efficiency 70.4 / 69.7 / 68.9 %. Converged at 0.25 mm.
-- **MoM against openEMS**: the same efficiencies in free space (table), and the self-resonance about 7 % lower in openEMS (helix 869 against 936 MHz, the spring 538 against 586 MHz on the wrist); MoM's wrist misses the absorption.
+- **MoM against openEMS**: the same efficiencies in free space (table), and the self-resonance about 7 % lower in openEMS (869 against 936 MHz); MoM's wrist misses the absorption.
 
 | Band | Case | openEMS Z | MoM Z | openEMS rad. eff. | MoM |
 |---|---|---|---|---|---|
@@ -482,10 +381,10 @@ Checks:
 | 868 | free | 5.0 − j2.6 | 5.5 − j36.7 | 69.7 % | 68.7 % |
 | 868 | wrist | 10.6 + j32.4 | 7.4 + j1.8 | 5.2 % | 69.2 % |
 
-Each run takes 10–30 min on 4 threads (the spring 7.5 h: 0.1 mm mesh and a coil that rings).
+Each run takes 10–30 min on 4 threads.
 
 The dual-band helices (`--antenna <name>`, names as in `dualmode.py`) run as `both`:
-the two bands in one run, the FR4 and tissue losses set at 650 MHz. On the 16-turn helix
+the two bands in one run, the FR4 and tissue losses set at 650 MHz. On the reference helix
 this gives the same as the two runs to 0.3 dB (433 MHz radiation efficiency 2.7 against
 2.9 %, 868 MHz 5.2 against 5.2 %). The mesh puts lines on every via row (a zone with its
 own width included) and runs 0.2 mm where the pitch is under 1.2 mm. A run takes about
@@ -517,17 +416,17 @@ git clone --recursive --branch v0.37.0 https://github.com/thliebig/openEMS-Proje
 cd openEMS-Project && ./update_openEMS.sh ~/opt/openEMS --python
 ```
 
-Then, with the venv it creates (`~/opt/openEMS/venv`):
+Then, with the venv it creates (`~/opt/openEMS/venv`) for `fdtd.py`, and a python3
+with numpy and scipy for the rest:
 
 ```
-~/opt/openEMS/venv/bin/python fdtd.py 868 wrist                 # this helix
-~/opt/openEMS/venv/bin/python fdtd.py 433 free --antenna lcsc   # lcsc, v4, spring
+~/opt/openEMS/venv/bin/python fdtd.py 868 wrist                 # the reference helix
 ~/opt/openEMS/venv/bin/python fdtd.py both wrist --antenna z8.4g5t_4x0.8_7x2.0_19x0.8 --end 1e-4 --threads 4
 ~/opt/openEMS/venv/bin/python fdtd.py both wrist --antenna z8.4g5t_4x0.8_7x2.0_19x0.8_s-24x1 --ns 20 --threads 8
 python3 loopfit.py /tmp/lightink_fdtd/z8.4g5t_4x0.8_7x2.0_19x0.8_s-24x1_both_wrist z8.4g5t_4x0.8_7x2.0_19x0.8
 ~/opt/openEMS/venv/bin/python fdtd.py both free --antenna loop8.4g5_s-24x1 --end 1e-4   # the loop alone: L
 ~/opt/openEMS/bin/AppCSXCAD /tmp/lightink_fdtd/868_wrist/geometry.xml   # look at the model
-python3 compare.py                                              # the tables above
+python3 compare.py                                              # the reference's part sets, options.json
 ```
 
 ### MoM (`mom.py`)
@@ -536,22 +435,20 @@ The design tool: a thin-wire method of moments written for this, fast enough to
 sweep the geometry (turns, gap, length).
 
 - Mixed-potential EFIE, rooftop basis functions, Galerkin, delta-gap feed at the ground edge.
-- Copper loss from the skin resistance (×1.5 on traces, ×1.2 on vias and ground for edge crowding and roughness; ×2 on the close-wound spring).
+- Copper loss from the skin resistance (×1.5 on traces, ×1.2 on vias and ground for edge crowding and roughness).
 - FR4: quasi-static image series of the dielectric slab, checked against the Sommerfeld integral to 4 digits (`validate.py`).
 - Wrist: a muscle half-space 8 mm under the board, as one quasi-static image: good for the detuning, but it misses most of the body absorption (above).
 - Ground pour: a 3 mm wire grid, 34 × 36 mm.
 - Checks: half-wave dipole resonance at 0.474 λ, 71 Ω, radiation efficiency 1.000 without loss.
 
 ```
-python3 design.py 16 8 8      # turns, gap to ground mm, distance to the wrist mm
-python3 study.py 16 24 40     # resonances and efficiency for several turn counts
-python3 gen_footprint.py      # footprints and preview of the 16-turn helix
-python3 gen_footprint.py z8.4g5t_4x0.8_7x2.0_19x0.8_s-24x1 DualHelix_32x8   # the dual-band one
+python3 validate.py                                             # the MoM checks
+python3 gen_footprint.py z3.45g2t_23x0.8_1x1.6_9x0.8_L24 SmallHelix_27x6        # the V5 strip helix
+python3 gen_footprint.py z8.4g5t_4x0.8_7x2.0_19x0.8_s-24x1 DualHelix_32x8       # the dual-band one
 python3 dualmode.py z8.4g5t_4x0.8_7x2.0_19x0.8 # MoM sweep of a dual-band helix (dualmode.json)
 python3 dualmode.py stub z8.4g5t_4x0.8_7x2.0_19x0.8    # the best ideal shunt inductor on its openEMS run
 MAX_PARTS=3 python3 dualband.py ours          # the best fixed part networks for both bands
-python3 lcsc_helix.py         # LCSC library helix vs this one
-python3 spring.py             # the external spring
+python3 dualband.py table                     # their tables (dualband.json)
 ```
 
 Not modelled: the display, battery, case, components and the module itself. These move the resonance, hence the VNA step.
