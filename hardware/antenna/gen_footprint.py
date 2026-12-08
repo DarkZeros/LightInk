@@ -72,7 +72,7 @@ def named(name, title=None, drill=0.2):
             xm = x - q / 4
             y3, y4 = ym + (LAND_GAP + LAND) / 2, ym - (LAND_GAP + LAND) / 2
             segs.append(((x, Y(y0)), (xm, Y(y3)), "top", wt, net))
-            land = [("1", xm, Y(y3), LAND, LAND, net)]
+            land = [("4", xm, Y(y3), LAND, LAND, net)]
             net = "ANT_TIP"
             land.append(("3", xm, Y(y4), LAND, LAND, net))
             segs.append(((xm, Y(y4)), (x - q / 2, Y(0.0)), "top", wt, net))
@@ -101,19 +101,19 @@ def named(name, title=None, drill=0.2):
         xs = FEED_PAD / 2 + 0.3 + LAND / 2
         yg2 = Y(gnd) + 0.3 + LAND / 2         # the ground pad 0.3 mm inside the pour
         ya = yg2 - LAND_GAP - LAND
-        pads += [("1", xs, ya, LAND, LAND, "ANT"), ("2", xs, yg2, LAND, LAND, "GND")]
+        pads += [("5", xs, ya, LAND, LAND, "ANT"), ("2", xs, yg2, LAND, LAND, "GND")]
         segs.append(((0.0, 0.0), (xs, ya), "top", 0.4, "ANT"))
         xr = max(xr, xs + LAND / 2)
     r = cap / 2
     keep = (x - r - 0.3, Y(0.0) - r - 0.3, xr + 0.3, Y(gnd))
     ymax = max(y for _, y in t)
     length = sum(q for q, _ in t)
-    part = ("0603 inductors: in the helix (pads 1-3), shunt at the feed (pads 1-2)" if land and not g["shunt"]
-            else "an 0603 inductor in the helix (pads 1-3)" if land else "no match parts") + f" ({name})"
+    part = ("0603 inductors: in the helix (pads 4-3), shunt at the feed (pads 5-2)" if land and not g["shunt"]
+            else "an 0603 inductor in the helix (pads 4-3)" if land else "no match parts") + f" ({name})"
     return dict(name=f"LightInk_{title or name}", segs=segs, vias=vias, via_pad=cap, drill=drill, pads=pads,
                 keep=keep, silk_y=Y(ymax) + r + 0.3,
                 descr=f"PCB helix 433+868 MHz, {part}, {length:.1f} x {ymax:.1f} mm, 0.6 mm FR4. "
-                      f"Pad 1: 50 ohm from the SX1262, pad 2: ground pour{', pad 3: ANT_TIP' if land else ''}. "
+                      f"Pad 1: 50 ohm from the SX1262, pad 2: ground pour{', pad 3: ANT_TIP, pads 4/5: the inductors ANT side (joined to 1)' if land else ''}. "
                       f"See hardware/antenna",
                 title=f"{name}: {len(t)} turns, via {drill}/{cap:.2f} mm",
                 feed="pad 1: 50 ohm trace from the module" + (", shunt inductor on its right" if land and not g["shunt"]
@@ -126,8 +126,10 @@ def kicad(G):
     o = [f'(footprint "{G["name"]}" (version 20221018) (generator lightink_gen) (layer "F.Cu")',
          f'  (descr "{G["descr"]}")',
          '  (attr smd)']
-    if G["tie"]:
-        o.append('  (net_tie_pad_groups "1,2")')
+    ties = (["1,2"] if G["tie"] else []) + ([",".join(["1"] + [p[0] for p in G["pads"] if p[0] in "45"])]
+                                             if any(p[0] in "45" for p in G["pads"]) else [])
+    if ties:
+        o.append('  (net_tie_pad_groups ' + " ".join(f'"{t}"' for t in ties) + ')')
     x0, y0, x1, y1 = G["keep"]
     o += [f'  (fp_text reference "ANT1" (at {x0 / 2:.3f} {y0 - 1.2:.3f}) (layer "F.SilkS") '
           '(effects (font (size 0.8 0.8) (thickness 0.12))))',

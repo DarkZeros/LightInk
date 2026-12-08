@@ -16,6 +16,7 @@ Two-layer helices for the Wio-SX1262 (HF module, no IPEX) on the 0.6 mm board:
 | File | |
 |---|---|
 | `LightInk_SmallHelix_27x6_easyeda.json` | EasyEDA Std: *File › Open › EasyEDA Source*. A PCB with the footprint and the copper-pour cutouts (top and bottom). Select all, copy, paste into the V5 PCB. |
+| `LightInk_SmallHelix_27x6_symbol_easyeda.json` | Its EasyEDA Std schematic symbol, one pin per pad: 1 `ANT` (feed), 2 `GND`, 3 `L3_TIP`, 4 `L3_ANT`, 5 `L4_ANT`. Open it, then *Save* to the library; footprint `LIGHTINK_SMALLHELIX_27X6`. |
 | `LightInk_SmallHelix_27x6.kicad_mod` | The same for KiCad, with a keep-out zone. |
 | `LightInk_DualHelix_32x8*` `LightInk_Helix_32x6*` | The same for the dual-band and the 16-turn helix. |
 | `multiport.py` | A helix with a part's gap (or the loop's end) as extra ports in openEMS: any part there, from one run per port. |
@@ -66,13 +67,14 @@ at 868 MHz, 5.5 dB detuned.
 
 | | Part | LCSC |
 |---|---|---|
-| In the helix (pads 1–3) | LQW18AN56NG00D, 56 nH 2 %, 0603 | C98079 (378 in stock 2026-12-03) |
-| Shunt at the feed (pads 1–2) | LQW18AN11NG80D, 11 nH 2 %, 0603 | C2048900 |
+| In the helix (pads 4–3) | LQW18AN56NG00D, 56 nH 2 %, 0603 | C98079 (378 in stock 2026-12-03) |
+| Shunt at the feed (pads 5–2) | LQW18AN11NG80D, 11 nH 2 %, 0603 | C2048900 |
 
-- The footprint has three nets: pad 1 `ANT` (the feed, the helix up to the inductor and
-  the inductors' ANT side), pad 2 `GND` (the shunt's ground pad, in the pour), pad 3
-  `ANT_TIP` (the helix past the inductor). In the schematic: L1 56 nH from ANT to
-  ANT_TIP, L2 11 nH from ANT to GND, both placed on their lands.
+- The footprint has three nets on five pads: `ANT` on pad 1 (the feed), pad 4 (the helix
+  inductor's ANT side) and pad 5 (the shunt's ANT side), all joined by the helix copper;
+  pad 2 `GND` (the shunt's ground pad, in the pour); pad 3 `ANT_TIP` (the helix past the
+  inductor). In the schematic: pins 1, 4 and 5 on `ANT`, the 56 nH from pin 4 to pin 3,
+  the 11 nH from pin 5 to pin 2 (`GND`), both placed on their lands.
 - The 5 % part LQW18AN56NJ00D (C98080, 7.5k in stock) moves the 868 MHz mode by up to
   ±1.7 %; use the 2 % one.
 - The shunt inductor shorts ANT to GND at DC, as the loop does.
