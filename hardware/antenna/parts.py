@@ -31,7 +31,7 @@ CATALOG = [
     ("LQW2BASR10J00L", "C341802", "L", "0805", 100e-9, "LQW2BASR10J00", "2.85k"),
     ("LQW18ANR13G00D", "C307613", "L", "0603", 130e-9, "LQW18ANR13G00", "–"),
     ("LQW18ANR15G00D", "C113131", "L", "0603", 150e-9, "LQW18ANR15G00", "9.0k"),
-    # in between (the small V4 meander needs them)
+    # in between (the V5 strip helix uses 51-62 nH)
     ("LQW18AN18NG00D", "C86133", "L", "0603", 18e-9, "LQW18AN18NG00", "–"),
     ("LQW18AN22NG10D", "C162643", "L", "0603", 22e-9, "LQW18AN22NG10", "21k"),
     ("LQW18AN27NG00D", "C148128", "L", "0603", 27e-9, "LQW18AN27NG00", "9.6k"),

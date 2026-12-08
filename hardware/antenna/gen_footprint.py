@@ -1,14 +1,11 @@
 """Writes a helix footprint for EasyEDA Std (a PCB document holding the footprint and the
 copper-pour cutouts) and KiCad (.kicad_mod), plus a PNG preview.
 
-    python3 gen_footprint.py                   the 16-turn helix, LightInk_Helix_32x6
     python3 gen_footprint.py <name> [title]    a helix named as in dualmode.parse()
 
 The helix goes left (-x) from the feed, the outer via row towards the board edge (-y),
 the ground below (+y).
-16-turn helix: origin = pad 1 = the feed via (inner row, right end); the match sits at
-the ground edge.
-Named helix: origin = pad 1 = the feed at the ground edge, where the 50 ohm trace from
+Origin = pad 1 = the feed at the ground edge, where the 50 ohm trace from
 the module arrives; the copper loop ends in pad 2 (GND), a net tie with pad 1. With a part
 (_L<turn>): its 0603 land in that turn's top trace (pads 1 = ANT and 3 = ANT_TIP, the helix
 past it), and with no loop a land for the shunt inductor right of the feed, across the
@@ -18,35 +15,9 @@ import json
 import sys
 import uuid
 import numpy as np
-from study import geometry as sim_geometry
 
-TURNS = 16
-_g = sim_geometry(TURNS)          # the simulated geometry, so footprint and model match
-P = dict(turns=TURNS, length=_g["length"], width=_g["width"], trace=_g["trace"],
-         drill=_g["via_drill"], via_pad=0.6, gap=_g["gap"], feed_pad=0.8)
-LOOP_W, FEED_PAD = 0.3, 1.0       # fdtd.py: shunt loop trace; pad 1 of a named helix
+LOOP_W, FEED_PAD = 0.3, 1.0       # fdtd.py: shunt loop trace; pad 1
 LAND_GAP, LAND = 0.7, 0.7         # Murata LQW18A land: 0.7 mm between 0.7 x 0.7 mm pads
-
-
-def uniform(p=P):
-    n, pitch, W = p["turns"], p["length"] / p["turns"], p["width"]
-    segs, vias = [], []
-    x = 0.0
-    for k in range(n):
-        segs.append(((x, 0.0), (x - pitch / 2, -W), "top", p["trace"], "ANT"))
-        vias.append((x - pitch / 2, -W, "ANT"))
-        segs.append(((x - pitch / 2, -W), (x - pitch, 0.0), "bot", p["trace"], "ANT"))
-        vias.append((x - pitch, 0.0, "ANT"))
-        x -= pitch
-    r = p["via_pad"] / 2
-    keep = (-p["length"] - r - 0.3, -W - r - 0.3, r + 0.3, p["gap"])
-    fp = p["feed_pad"]
-    return dict(name="LightInk_Helix_32x6", segs=segs, vias=vias, via_pad=p["via_pad"], drill=p["drill"],
-                pads=[("1", 0.0, 0.0, fp, fp, "ANT")], keep=keep, silk_y=keep[1] + W + p["via_pad"] + 0.6,
-                descr=f"PCB helix 433/868 MHz, {n} turns, {p['length']:.1f} x {W:.1f} mm, 0.6 mm FR4. "
-                      f"Keep ground {p['gap']:.1f} mm below the inner via row. See hardware/antenna",
-                title=f"{n} turns, pitch {pitch:.3f} mm, trace {p['trace']} mm, via {p['drill']}/{p['via_pad']} mm",
-                feed="feed (pad 1) -> pi match at the ground edge", tie=False)
 
 
 def named(name, title=None, drill=0.2):
@@ -259,7 +230,9 @@ def preview(fname, G):
 
 
 if __name__ == "__main__":
-    G = named(*sys.argv[1:3]) if len(sys.argv) > 1 else uniform()
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    G = named(*sys.argv[1:3])
     open(f"{G['name']}.kicad_mod", "w").write(kicad(G))
     open(f"{G['name']}_easyeda.json", "w").write(easyeda(G))
     preview(f"{G['name']}.png", G)

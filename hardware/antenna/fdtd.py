@@ -1,12 +1,11 @@
-"""openEMS (FDTD) model of the antennas on the watch board, to check the MoM results
-and compare footprints.
+"""openEMS (FDTD) model of the helices on the watch board, to check the MoM results.
 
-    python fdtd.py <433|868|both> <free|wrist|layered> [--antenna ours|lcsc|v4|spring|z...]
+    python fdtd.py <433|868|both> <free|wrist|layered> [--antenna ours|z...|loop...]
                    [--res 0.25] [--sim DIR] [--threads N] [--end 1e-5] [--ns T] [--excite N]
                    [--setup-only]
 
 Run it with the python of the openEMS venv. Writes fdtd_<band>_<case>.json here for
-our helix, fdtd_<antenna>_<band>_<case>.json for the others (impedance over the
+the reference helix, fdtd_<antenna>_<band>_<case>.json for the others (impedance over the
 band, radiation efficiency at the band centre), and the model as <sim>/geometry.xml
 (open it with AppCSXCAD to check the geometry). --ns stops after T ns of simulated
 time and writes nothing here: a helix with its loop rings for hours, loopfit.py takes
@@ -27,27 +26,15 @@ FR4 and muscle losses are set for the band, so each band is its own run; "both"
 runs the two bands at once with the losses at 650 MHz (for screening).
 
 Antennas:
-- ours: the 16-turn helix of gen_footprint.py / study.geometry(16), outer via row
-  at y = 0, inner row at y = W, ground from y = W + 8; the feed is a 1 mm trace
-  from the inner row to the port
-- lcsc: the EasyEDA library "ANTENNA 433MHZ HELICAL PCB 0.8MM" (lcsc_helix.py):
-  12 turns, 24 x 5 mm, top straight, bottom slanted, fed from the outer row; on
-  the same board, feed end and ground gap as ours
-- v4: the "ANTENNA 868MHZ" meander of the V4 board where V4 has it: 9 rows of
-  0.254 mm trace at 0.4 mm pitch, 10 mm long, the feed row 0.76 mm from the
-  ground edge, the board edge 5.2 mm from the ground; the port goes from the
-  feed pad straight down to the ground
+- ours: the reference helix, 16 uniform turns, outer via row at y = 0,
+  inner row at y = W, ground from y = W + 8; the feed is a 1 mm trace from the inner
+  row to the port. The others take its board, feed end and edge
 - z...: a helix named as in dualmode.parse() (zones of pitches, fins, the copper
   loop), its feed end where ours has it or at _x<mm>; via rows on mesh lines; _L<turn>:
   a PART_GAP gap in the middle of that turn's top trace, a second 50 ohm port; _s..p: one
   more at the loop's ground end
 - loop<W>g<gap>_s<dx>x<dy>: the feed trace and the loop of such a helix alone (its
   inductance: run "both free")
-- spring: an external wire helix (spring.py: 20 turns of 0.6 mm wire, 18.5 mm
-  long, 4.25 mm outside diameter) along the board edge, 1 mm past it, axis at the
-  top copper; the board ends 2 mm past the ground; a 0.6 mm top trace from the
-  port to the board edge and a wire lead to the first turn; no matching. The wire
-  is PEC (0.1 mm mesh around it): spring.py adds its copper loss
 """
 import argparse
 import json
@@ -62,15 +49,7 @@ from openEMS.physical_constants import C0, EPS0
 BOARD = dict(h=0.6, gnd_w=34.0, gnd_h=36.0, port=0.5)
 PART_GAP = 1.0     # mm: the gap (port) for a part in a helix trace, an 0402 or 0603 body
 ANTENNAS = {
-    "ours": dict(kind="helix", style="angled", turns=16, length=31.4, width=5.4, trace=1.0, cap=1.0,
-                 x0=1.3, gap=8.0, edge=0.8),
-    "lcsc": dict(kind="helix", style="straight", turns=12, length=24.0, width=5.0, trace=1.0, cap=0.76,
-                 x0=32.7 - 24.0, gap=8.0, edge=0.8),
-    # from hardware/pcb/v4/pcb_easyeda.json, x from the ground's left edge
-    "v4": dict(kind="meander", x=(21.59, 31.59), rows=9, row0=0.762, pitch=0.4, stub=0.3, trace=0.254,
-               board=5.207),
-    "spring": dict(kind="spring", turns=20, length=18.5, d_out=4.25, wire=0.6, board=2.0, clear=1.0,
-                   x_feed=32.7, fine=0.1),
+    "ours": dict(turns=16, length=31.4, width=5.4, trace=1.0, cap=1.0, x0=1.3, gap=8.0, edge=0.8),
 }
 FR4 = dict(eps=4.4, tand=0.02)
 # tissue (eps_r, sigma S/m), Gabriel; "layered" puts skin and fat (thickness mm) over the muscle
@@ -151,17 +130,7 @@ def helix(CSX, cu, a, h):
         vx.append(xv)
         vy.append(yv)
 
-    if a["style"] == "straight":
-        # feed via on the outer row, bottom slanted to the next inner via, top straight back out
-        for k in range(N):
-            x = xe - k * p
-            via(x, 0.0)
-            cu.AddPolygon(strip(np.array([x, 0.0]), np.array([x - p, W]), w), "z", 0, priority=10)
-            via(x - p, W)
-            cu.AddBox([x - p - w / 2, 0, h], [x - p + w / 2, W, h], priority=10)
-        via(xe - N * p, 0.0)
-        cu.AddBox([xe - w / 2, 0, h], [xe + w / 2, yg - BOARD["port"], h], priority=10)
-    elif a.get("branches"):
+    if a.get("branches"):
         # angled turns from the feed, each branch to the left (-1) or right (+1); a turn is a
         # pitch or (pitch, width), width = its inner row (default W)
         yf, inner = W, []
@@ -226,40 +195,6 @@ def helix(CSX, cu, a, h):
     return dict(y0=-a["edge"], yg=yg, port=port, ports=parts, fx=fx, fy=fy, fine_y=max([W] + vy) + 1.0)
 
 
-def meander(CSX, cu, a, h):
-    yg = a["board"]                       # board edge at y = 0
-    w, xl, xr = a["trace"], a["x"][0], a["x"][1]
-    ys = [yg - a["row0"] - i * a["pitch"] for i in range(a["rows"])]
-    for i, y in enumerate(ys):
-        x1 = xr + w / 2 if i < a["rows"] - 1 else xl + a["stub"]
-        cu.AddBox([xl - w / 2, y - w / 2, h], [x1, y + w / 2, h], priority=10)
-        if i < a["rows"] - 1:             # to the next row, right end after even rows
-            xc = xr if i % 2 == 0 else xl
-            cu.AddBox([xc - w / 2, ys[i + 1], h], [xc + w / 2, y, h], priority=10)
-    port = ([xl - w / 2, ys[0] + w / 2, h], [xl + w / 2, yg, h])
-    fy = [y + d for y in ys for d in (-w / 2, 0, w / 2)]
-    fx = [x + d for x in (xl, xr) for d in (-w / 2, 0, w / 2)] + [xl + a["stub"]]
-    return dict(y0=0.0, yg=yg, port=port, fx=fx, fy=fy, fine_y=yg)
-
-
-def spring(CSX, cu, a, h):
-    yg, w, xe = a["board"], a["wire"], a["x_feed"]
-    r = (a["d_out"] - w) / 2
-    yc, zc = -a["clear"] - a["d_out"] / 2, h
-    th = np.linspace(0, 2 * np.pi * a["turns"], a["turns"] * 24 + 1)
-    pts = [list(xe - a["length"] * th / th[-1]), list(yc + r * np.cos(th)), list(zc + r * np.sin(th))]
-    coil = CSX.AddMetal("spring")
-    coil.AddWire(pts, w / 2, priority=20)
-    coil.AddWire([[xe, xe], [0.0, yc + r], [h, zc]], w / 2, priority=20)
-    cu.AddBox([xe - w / 2, 0, h], [xe + w / 2, yg - BOARD["port"], h], priority=10)
-    port = ([xe - w / 2, yg - BOARD["port"], h], [xe + w / 2, yg, h])
-    c = a["fine"]
-    rc = a["d_out"] / 2 + 0.4
-    return dict(y0=0.0, yg=yg, port=port, fx=[xe - w / 2, xe + w / 2, xe], fy=[0.0, yg - BOARD["port"]],
-                fine_y=yg,
-                fills=dict(x=[(xe - a["length"] - 0.6, xe + 0.6, c)], y=[(yc - rc, 0.3, c)], z=[(zc - rc, zc + rc, c)]))
-
-
 def build(antenna, band, case, res, end=1e-5, excite=1):
     a, b = geometry(antenna), BANDS[band]
     h, gw = BOARD["h"], BOARD["gnd_w"]
@@ -275,7 +210,7 @@ def build(antenna, band, case, res, end=1e-5, excite=1):
     mesh.SetDeltaUnit(1e-3)
 
     cu = CSX.AddConductingSheet("copper", conductivity=5.8e7, thickness=35e-6)
-    g = dict(helix=helix, meander=meander, spring=spring)[a["kind"]](CSX, cu, a, h)
+    g = helix(CSX, cu, a, h)
     y0, yg = g["y0"], g["yg"]
     y_end = yg + BOARD["gnd_h"]
 
@@ -308,11 +243,9 @@ def build(antenna, band, case, res, end=1e-5, excite=1):
     t_res = min(4.0, lam_t / 15)
     max_res = C0 / (f0 + fc) / 1e-3 / 20
     air = 150.0
-    fills = g.get("fills", {})
-    mx = lines([0, gw] + g["fx"], fills.get("x", []) + [(0, gw, res), (tx[0], tx[1], t_res)])
-    my = lines([y0, yg, y_end] + g["fy"], fills.get("y", []) +
-               [(y0, g["fine_y"], res), (g["fine_y"], yg + 3, 2 * res), (ty[0], ty[1], t_res)])
-    mz = lines(list(np.linspace(0, h, 5)) + [tz[0], tz[1]] + zl, fills.get("z", []) + [(tz[0], tz[1], t_res)])
+    mx = lines([0, gw] + g["fx"], [(0, gw, res), (tx[0], tx[1], t_res)])
+    my = lines([y0, yg, y_end] + g["fy"], [(y0, g["fine_y"], res), (g["fine_y"], yg + 3, 2 * res), (ty[0], ty[1], t_res)])
+    mz = lines(list(np.linspace(0, h, 5)) + [tz[0], tz[1]] + zl, [(tz[0], tz[1], t_res)])
     mesh.AddLine("x", mx)
     mesh.AddLine("y", my)
     mesh.AddLine("z", mz)
@@ -328,7 +261,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("band", choices=BANDS)
     ap.add_argument("case", choices=("free", "wrist", "layered"))
-    ap.add_argument("--antenna", default="ours", help="ours, lcsc, v4, spring or a z... helix (see geometry())")
+    ap.add_argument("--antenna", default="ours", help="ours, a z... helix or a loop... (see geometry())")
     ap.add_argument("--res", type=float, default=None, help="mesh (mm) at the antenna, default 0.25 or the antenna's")
     ap.add_argument("--sim", default=None)
     ap.add_argument("--threads", type=int, default=0)

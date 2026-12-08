@@ -1,13 +1,13 @@
-"""openEMS results for every antenna, with matching networks of real LCSC parts.
+"""The reference helix with matching networks of real LCSC parts, one set per band: the
+yardstick of dualband.py and dualmode.py. load() and zat() read any openEMS run.
 
     python3 compare.py
 
 Antenna impedance and radiation efficiency come from the openEMS runs
-(fdtd_[<antenna>_]<band>_<case>.json; antennas without all four runs are skipped;
-the external spring is shown straight on the 50 ohm pin, see spring.py),
-the parts from parts_z.json (measured impedance, plus a via to ground under each
-shunt part). The parts maximise the worst case over the target impedances and the
-parts' tolerance limits. Prints markdown tables, writes options.json.
+(fdtd_[<antenna>_]<band>_<case>.json, or one "both" run), the parts from parts_z.json
+(measured impedance, plus a via to ground under each shunt part). The parts maximise
+the worst case over the target impedances and the parts' tolerance limits. Prints
+markdown tables, writes options.json.
 """
 import json
 import os
@@ -17,10 +17,7 @@ import parts
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SIZES = ("0603", "0402")
-ANTENNAS = {"ours": "Ours: helix 16 turns, 32 x 6 mm", "lcsc": "LCSC library helix, 12 turns, 25 x 6 mm",
-            "v4": "V4 meander, 10 x 3.2 mm", "spring": "External spring, 20 turns, 4.25 x 18.5 mm"}
-SPRING = "External spring: 20 turns of 0.6 mm wire, 4.25 x 18.5 mm, straight on the module"
-SPRING_OD = 4.25
+ANTENNAS = {"ours": "Reference helix, 16 turns, 32 x 6 mm"}
 BANDS = ("433", "868")
 CASES = ("free", "wrist")
 
@@ -41,27 +38,11 @@ def series_res(d):
     return float(f[i] - x[i] * (f[i + 1] - f[i]) / (x[i + 1] - x[i]))
 
 
-def spring_mom(band, case):
-    """The spring from spring.py's MoM (copper loss included): its free-space case,
-    where the PEC coil in openEMS rings too long to finish."""
-    m = json.load(open(os.path.join(HERE, "spring.json")))[f"{SPRING_OD:g}"][case]
-    f, Z = np.array(m["f"]), np.array(m["R"]) + 1j * np.array(m["X"])
-    f0 = 433.92e6 if band == "433" else 868.0e6
-    i = int(np.argmin(abs(f - f0)))
-    return dict(f=f, Z=Z, f0=f0, Z0=[float(Z[i].real), float(Z[i].imag)], eta=m["eta_all"][i], Dmax_dBi=None,
-                broad=dict(f=m["f"], R=m["R"], X=m["X"]), source="MoM", copper_ohm=0.0, res_MHz=0.0)
-
-
 def exists(ant, band, case):
-    return os.path.exists(path(ant, band, case)) or os.path.exists(path(ant, "both", case)) or \
-        (ant == "spring" and case == "free")
+    return os.path.exists(path(ant, band, case)) or os.path.exists(path(ant, "both", case))
 
 
 def load(ant, band, case):
-    if ant == "spring" and case == "free" and not os.path.exists(path(ant, band, case)):
-        d = spring_mom(band, case)
-        d["res_MHz"] = (series_res(d) or 0) / 1e6
-        return d
     if os.path.exists(path(ant, band, case)):
         d = json.load(open(path(ant, band, case)))
     else:
@@ -70,21 +51,6 @@ def load(ant, band, case):
         d = dict(b["bands"][band], broad=b["broad"], both=True)
     d["Z"] = np.array(d["R"]) + 1j * np.array(d["X"])
     d["f"] = np.array(d["f"])
-    if ant == "spring":
-        # openEMS has the wire as PEC: add its copper loss from spring.py, taken at the
-        # same distance from the first series resonance (that of the 433 MHz run, whose
-        # band reaches down to it)
-        cu = json.load(open(os.path.join(HERE, "spring.json")))["copper"]
-        p433 = path(ant, "433", case)
-        fr = series_res(json.load(open(p433))) if os.path.exists(p433) else None
-        k = cu["res"] / (fr or cu["res"])
-        dr = np.interp(d["f"] * k, cu["f"], cu["dR"])
-        dr0 = float(np.interp(d["f0"] * k, cu["f"], cu["dR"]))
-        r0 = d["Z0"][0]
-        d["eta"] *= r0 / (r0 + dr0)
-        d["Z"] = d["Z"] + dr
-        d["Z0"] = [r0 + dr0, d["Z0"][1]]
-        d["copper_ohm"], d["res_MHz"] = dr0, (fr or 0) / 1e6
     return d
 
 
@@ -147,21 +113,6 @@ def analyse(ant, cat, lvia):
     return out
 
 
-def spring():
-    """The external spring straight on the 50 ohm pin."""
-    out = {}
-    for b in BANDS:
-        for c in CASES:
-            if not exists("spring", b, c):
-                continue
-            d = load("spring", b, c)
-            z = complex(*d["Z0"])
-            acc = 1 - abs((z - 50) / (z + 50)) ** 2
-            out[(b, c)] = dict(Z=d["Z0"], eta=d["eta"], accepted=acc, total_dB=db(acc * d["eta"]),
-                               copper_ohm=d["copper_ohm"], res_MHz=d["res_MHz"], source=d.get("source", "openEMS"))
-    return out
-
-
 def main():
     cat = parts.load()
     lvia = parts.SHUNT_VIA_L
@@ -169,8 +120,7 @@ def main():
            if all(exists(a, b, c) for b in BANDS for c in CASES)}
 
     print("## Antenna alone (openEMS)\n")
-    print("Self-resonance: the first series resonance (0 = none up to 1.2 GHz). "
-          "The spring off the wrist is MoM (spring.py).\n")
+    print("Self-resonance: the first series resonance (0 = none up to 1.2 GHz).\n")
     print("| Antenna | Self-resonance free / wrist | Band | Z free (Ω) | Z wrist (Ω) | Radiation eff. free | wrist |")
     print("|---|---|---|---|---|---|---|")
     for a, r in res.items():
@@ -194,32 +144,6 @@ def main():
             print(f"| {ANTENNAS[a]} | {b} | {name} | {o['text'][0]} | {o['text'][1]} | {o['text'][2]} "
                   f"| **{w['total_dB']:.1f} dB** ({w['tol_total_dB']:.1f}) | {f['total_dB']:.1f} dB ({f['tol_total_dB']:.1f}) "
                   f"| {w['s11']:.1f} / {f['s11']:.1f} dB | {w['bw6_MHz']:.0f} MHz | {hm} |")
-
-    sp = spring()
-    if sp:
-        print(f"\n## {SPRING}\n")
-        print("On the wrist: openEMS with the wire as PEC, plus the wire's copper loss from spring.py. "
-              "Off the wrist: spring.py's MoM (copper included). "
-              "Total = radiated / available, straight on the 50 Ω pin.\n")
-        print("| Band | Case | Model | First series resonance | Z (Ω) | of it copper | Radiation eff. | Accepted | Total |")
-        print("|---|---|---|---|---|---|---|---|---|")
-        for (b, c), r in sp.items():
-            cu = f"{r['copper_ohm']:.1f} Ω" if r["source"] == "openEMS" else "incl."
-            print(f"| {b} | {c} | {r['source']} | {r['res_MHz']:.0f} MHz | {r['Z'][0]:.1f} {r['Z'][1]:+.1f}j | {cu} "
-                  f"| {r['eta'] * 100:.1f}% | {r['accepted'] * 100:.2f}% | **{r['total_dB']:.1f} dB** |")
-        if "spring" in res:
-            res["spring"]["direct"] = {f"{b}_{c}": r for (b, c), r in sp.items()}
-
-    mom = json.load(open(os.path.join(HERE, "result_16t_gap8.json")))
-    if "ours" in res:
-        print("\n## openEMS vs MoM, our helix\n")
-        print("| Band | Case | openEMS Z | MoM Z | openEMS rad. eff. | MoM |")
-        print("|---|---|---|---|---|---|")
-        for b, key in (("433", "f433"), ("868", "f868")):
-            for c in CASES:
-                z = res["ours"]["antenna"][f"{b}_{c}"]
-                print(f"| {b} | {c} | {z['Z'][0]:.1f} {z['Z'][1]:+.1f}j | {mom[key]['Zant'][c]} "
-                      f"| {z['eta'] * 100:.1f}% | {mom[key]['eta_rad'][c] * 100:.1f}% |")
     json.dump(dict(shunt_via_nH=lvia * 1e9, results=res), open(os.path.join(HERE, "options.json"), "w"), indent=1)
 
 
