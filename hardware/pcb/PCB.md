@@ -1,4 +1,4 @@
-# KNOWN ISSUES
+# KNOWN ISSUES (V4)
 
 - The ANT pad in the WioSX1262 is connected to GND
 - Therefore the current board will not get signal if soldered as is.
@@ -18,8 +18,31 @@ However, for reference the old boards were:
 - V2: Regulator changed to have a default value of 3.0V
 - V3: Rework of the board to fit the LORA/GPS, moved display busy to RTC
 - V4: Minor changes to the pinout to make it fit in the smaller space
+- V5: ESP32-PICO-V3, solar harvester, PCB helix for 433 + 868 MHz, no GPS (below)
 
 - V10: ESP32-S3 version. This used too much power and is a dead end! (Check History.md)
+
+## V5
+
+Same outline as V4. The changes:
+- ESP32-PICO-V3 (U1) instead of the PICO-D4. The firmware's `HW_5` (`hardware.h`), built
+  with the `sdkconfig.defaults.v5` overlay.
+- A 32.768 kHz crystal (U11) on the ESP32's 32k pads instead of the PCF8563.
+- The solar cell charges the battery through a BQ25505 harvester (U10), stopping at 4.18 V
+  (ROV1/ROV2).
+- The Wio-SX1262 feeds a PCB helix for 433 and 868 MHz at once (WA1, L3 56 nH, L4 11 nH):
+  see [../antenna](../antenna/README.md). No GPS.
+- The motor is switched by an AO3416 (Q7, rated at 1.8 V gate drive) with a 100k gate pulldown.
+- Wire pads with copper on the top only ([easyeda_lib](easyeda_lib/README.md)).
+- 10 µF at the TPS63900 output (C22) and at U1 (C23).
+
+| File | |
+|---|---|
+| `v5/pcb_easyeda.json` | The board, EasyEDA Standard 6.5 (*File › Open › EasyEDA Source*). The schematic lives in the EasyEDA project. |
+| `v5/bom.csv` | The BOM from the board. C7–C12 and R3/R12/R13 have the in-stock C15849 and C25804; the design still names C108343 and C269701. |
+
+To check on the first boards: the 1.9 → 3.3 V rail ramp (C22/C23 lengthen it; `storage.cpp`
+waits 3 ms), and the 433 MHz 2nd harmonic (antenna README).
 
 ## Design
 
@@ -56,7 +79,9 @@ Min via hole size/diameter: 0.3mm/(0.4/0.45mm)
 min hole size: ?? I don't know this detail
 Outer Copper Weight: 1 oz
 
-# Bill of Materials (BOM)
+# Bill of Materials (BOM), V4
+
+For V5 see `v5/bom.csv`.
 
 ## Core Components
 
