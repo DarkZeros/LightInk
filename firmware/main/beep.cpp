@@ -20,29 +20,32 @@ void addNote(Pattern& p, int freq, int ms, int gap) {
   p.emplace_back(freq, ms);
 }
 
-// The two symbols of the coded chimes, told apart by their length at the same pitch
-constexpr int kShort = 70, kLong = 300, kSymbolGap = 110;
+// The two symbols of the coded chimes: short and low, or long and high. The low one is
+// not an octave down, the piezo is too quiet there
+constexpr int kLow = 3520, kShort = 70, kLong = 300, kSymbolGap = 110;
 
-// Roman numeral of the hour (1-12): I is a short beep and V a long one, 10 is two of
-// them (VV) since a third symbol was hard to tell from V. 4 is "bip beeep" (IV),
+void addSymbol(Pattern& p, bool high) {
+  addNote(p, high ? kHigh : kLow, high ? kLong : kShort, kSymbolGap);
+}
+
+// Roman numeral of the hour (1-12): I is a short low beep and V a long high one, 10 is
+// two of them (VV) since a third symbol was hard to tell from V. 4 is "bip beeep" (IV),
 // 9 "bip beeep beeep" (IVV), 12 "beeep beeep bip bip"
 Pattern romanPattern(int hour12) {
   constexpr const char* kRoman[] = {"", "I", "II", "III", "IV", "V", "VI",
                                     "VII", "VIII", "IVV", "VV", "VVI", "VVII"};
   Pattern p;
   for (auto c = kRoman[hour12]; *c; c++)
-    addNote(p, kHigh, *c == 'I' ? kShort : kLong, kSymbolGap);
+    addSymbol(p, *c == 'V');
   return p;
 }
 
-// The hour (1-12) in 4 bits, first the highest: a long beep is a 1, a short one a 0.
-// Always 4 beeps, 3 is "bip bip beeep beeep" (0011). Not by pitch: the piezo is much
-// quieter an octave below 4 kHz, the zeros were barely heard and 12 (1100) sounded
-// like the Casio chime
+// The hour (1-12) in 4 bits, first the highest: a 1 is a long high beep, a 0 a short
+// low one. Always 4 beeps, 3 is "bip bip beeep beeep" (0011)
 Pattern binaryPattern(int hour12) {
   Pattern p;
   for (auto bit = 3; bit >= 0; bit--)
-    addNote(p, kHigh, (hour12 >> bit) & 1 ? kLong : kShort, kSymbolGap);
+    addSymbol(p, (hour12 >> bit) & 1);
   return p;
 }
 
