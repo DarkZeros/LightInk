@@ -165,7 +165,7 @@ struct HW_5 : public HW_4 {
         constexpr static uint8_t Dio1 = 39; // Pad 8 // IRQ // RTC required // Input only pin
     };
 
-    constexpr static uint8_t kVibratorPin = 12; // Pad 18 // VDD_SDIO strap: Q3's 100k base pull-down keeps it low
+    constexpr static uint8_t kVibratorPin = 12; // Pad 18 // VDD_SDIO strap: R17's 100k pull-down on Q7's gate keeps it low
 
     // GPIO18/23 are NC. GPIO7/8 are VDD_SDIO pads (off in deep sleep, pulled up at reset):
     // fine for CS and DC, RES has a 100k pull-up so it needs an always powered pad
