@@ -514,7 +514,7 @@ void Core::handleTouch() {
     ESP_LOGE("parsed", "%d, %s", btn, std::string(magic_enum::enum_name(btn)).c_str());
 
     auto& ui = kSettings.mUi;
-    ESP_LOGE("ui", "depth%d st%d", ui.mDepth, ui.mState[ui.mDepth]);
+    ESP_LOGE("ui", "depth%d st%d", ui.mDepth, ui.mDepth < 0 ? -1 : ui.mState[ui.mDepth]);
 
     // Sound feedback on the menus, and for the press that enters them
     if (kSettings.mTouch.mBeep && (ui.mDepth >= 0 ? btn != Touch::NONE : btn == Touch::MENU))
