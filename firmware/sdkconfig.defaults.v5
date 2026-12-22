@@ -2,3 +2,10 @@
 # idf.py -B build/v5 -D SDKCONFIG=build/v5/sdkconfig -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.v5" build
 CONFIG_LIGHTINK_HW_VERSION=5
 CONFIG_ESP32_REV_MIN_3=y
+# 32.768 kHz crystal on IO32/IO33: this also leaves out Power::RcClock, the workaround for
+# light sleep on the external clock of v1-v4. Every boot checks that it runs (0.3 ms), and
+# gives it up to ~1 s to start (IDF's boot watchdog allows 1.6 s, less on a fast RC).
+# Without it the RTC uses the internal RC
+CONFIG_RTC_CLK_SRC_EXT_CRYS=y
+CONFIG_RTC_CLK_CAL_CYCLES=10
+CONFIG_RTC_XTAL_CAL_RETRY=1600

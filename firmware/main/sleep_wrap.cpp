@@ -12,11 +12,12 @@ uint32_t __real_rtc_clk_cal(soc_clk_freq_calculation_src_t sel, uint32_t cycles)
 void __real_esp_clk_slowclk_cal_set(uint32_t cal);
 void __real_rtc_sleep_low_init(uint32_t period, bool deepSleep);
 
-// IDF measures the slow clock before every sleep (10 cycles, ~300 us): give it the stored value.
+// IDF measures the slow clock before every sleep (10 cycles, ~300 us): give it the stored
+// value. There is none on power-on, and IDF's boot repeats the measurement while it gets 0.
 // In IRAM like the real one
 uint32_t IRAM_ATTR __wrap_rtc_clk_cal(soc_clk_freq_calculation_src_t sel, uint32_t cycles) {
-  if (sel == CLK_CAL_RTC_SLOW)
-    return REG_READ(RTC_SLOW_CLK_CAL_REG);
+  if (const uint32_t stored = REG_READ(RTC_SLOW_CLK_CAL_REG); stored && sel == CLK_CAL_RTC_SLOW)
+    return stored;
   return __real_rtc_clk_cal(sel, cycles);
 }
 

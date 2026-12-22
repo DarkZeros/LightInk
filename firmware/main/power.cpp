@@ -103,6 +103,10 @@ void Power::setSlowClockCal(uint32_t cal) {
     sXtalCal = cal;
     return;
   }
+#else
+  // The crystal doesn't run, IDF switched to the RC: the time needs the RC's calibration
+  if (rtc_clk_slow_src_get() != SOC_RTC_SLOW_CLK_SRC_XTAL32K)
+    cal = rtc_clk_cal(CLK_CAL_RTC_SLOW, 64);
 #endif
   esp_clk_slowclk_cal_set(cal);
 }

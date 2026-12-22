@@ -48,7 +48,7 @@ The firmware has **no main loop**. `app_main` (`main/main.cpp`) enables power ma
 2. Draws either the watchface (when `kSettings.mUi.mDepth < 0`) or the current menu UI element.
 3. Computes how long to sleep (adaptive `stepSize` based on battery %, night mode, and any `setNextUpdate()` request), arms the wake sources, and enters deep sleep.
 
-On the boards with the external 32 kHz clock (EXT_OSC, v1-v4) the whole wake runs on the internal RC (`Core::mRcClock`), because light sleep timed by that clock corrupts RAM. Deep sleep and the wake stub use the 32 kHz.
+On the boards with the external 32 kHz clock (EXT_OSC, v1-v4) the whole wake runs on the internal RC (`Core::mRcClock`), because light sleep timed by that clock corrupts RAM. Deep sleep and the wake stub use the 32 kHz. V5 has a crystal (`EXT_CRYS` in `sdkconfig.defaults.v5`), which compiles that workaround out; if the crystal doesn't start, IDF falls back to the RC.
 
 State that must survive deep sleep lives in `RTC_DATA_ATTR` globals — chiefly `kSettings` (`main/settings.h`, the full persisted config tree) and `kDSState` (`main/deep_sleep.h`, wake-stub bookkeeping).
 
