@@ -210,7 +210,7 @@ private fun NotPaired(state: WatchState, enabled: Boolean) {
     Text("No watch paired", style = MaterialTheme.typography.titleLarge)
     Text(
         "Pair once and the watch keeps its settings in sync with this phone. It checks in " +
-            "for a moment while its screen refreshes, so the app only has to stay installed.",
+            "for a moment from time to time and needs the app running: keep \"Always reachable\" on.",
         style = MaterialTheme.typography.bodyMedium,
     )
     Button(onClick = { startPairing(context, state) }, enabled = enabled) { Text("Pair watch") }
