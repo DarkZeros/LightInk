@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <future>
 #include <string_view>
@@ -41,7 +42,7 @@ public:
     const UI::Any& findUi();
     UI::Any generateMenus();
     void regenerateMenus() { mUi.emplace(generateMenus()); };
-    void setNextUpdate(uint32_t seconds);
+    void setNextUpdate(uint32_t seconds); // The soonest one counts, any task can call it
     void finishTasks();
     void ringAlarms();
 
@@ -64,5 +65,6 @@ public:
     const tmElements_t& mNow;
     std::optional<UI::Any> mUi; // optional to allow re-generation of complex type
 
-    std::optional<uint32_t> mNextUpdate;
+    static constexpr uint32_t kNoUpdate = UINT32_MAX;
+    std::atomic<uint32_t> mNextUpdate {kNoUpdate}; // Seconds until the next full wake
 };

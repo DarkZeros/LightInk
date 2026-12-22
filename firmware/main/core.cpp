@@ -285,8 +285,8 @@ Core::Core()
     // Calc next full wake (alarms/NextUpdates) and how much to sleep
     auto nextFullWake = 60; // Never past the hourly full wake (hour beep, ...)
     auto secondsWait = 60 - mNow.Second;
-    if (mNextUpdate) {
-        const int seconds = std::clamp<uint32_t>(*mNextUpdate, 1, 3600);
+    if (const uint32_t next = mNextUpdate; next != kNoUpdate) {
+        const int seconds = std::clamp<uint32_t>(next, 1, 3600);
         // Within this minute a wake of its own, later at the start of the minute it is in
         nextFullWake = std::min(nextFullWake, mNow.Minute + std::max(1, (mNow.Second + seconds) / 60));
         secondsWait = std::min(secondsWait, seconds);
@@ -339,8 +339,8 @@ Core::Core()
         // Disable the wake stub and count a fix time, or up to an earlier update
         esp_set_deep_sleep_wake_stub(NULL);
         int32_t wait = 10'000'000;
-        if (mNextUpdate && *mNextUpdate < 10)
-            wait = std::max<int>(*mNextUpdate, 1) * 1'000'000 - mTime.getTimeval().tv_usec;
+        if (const uint32_t next = mNextUpdate; next < 10)
+            wait = std::max<int>(next, 1) * 1'000'000 - mTime.getTimeval().tv_usec;
         esp_sleep_enable_timer_wakeup(wait);
     }
 
@@ -577,7 +577,9 @@ void Core::finishTasks() {
 
 void Core::setNextUpdate(uint32_t seconds)
 {
-    mNextUpdate = std::min(mNextUpdate.value_or(-1), seconds);
+    for (uint32_t next = mNextUpdate; seconds < next;)
+        if (mNextUpdate.compare_exchange_weak(next, seconds))
+            break;
 }
 
 #include <Arduino.h>
