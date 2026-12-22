@@ -16,12 +16,14 @@ namespace {
 
   // The Wio-SX1262 clock is a TCXO powered from DIO3 (1.7-3.3 V): without it XOSC never starts.
   // DIO3 must stay 200 mV under the supply, so the minimum also works on the 1.9 V rail
-  constexpr float kTcxoVoltage = 1.7f;
+  constexpr auto kTcxoVoltage = RadioLibTCXOVoltage_t::Voltage1V7;
 
   // The chip only takes its setup in standby: standby() wakes it up or stops a reception
   int16_t beginLora() {
     kRadio.standby();
-    return kRadio.begin(434.0, 125.0, 9, 7, 0x12, 10, 8, kTcxoVoltage, false);
+    kRadio.tcxoVoltage = kTcxoVoltage; // begin() clears it if the TCXO fails to start
+    return kRadio.begin({.frequency = 434'000'000, .bandwidth = 125'000, .spreadingFactor = 9, .codingRate = 7,
+                         .syncWord = 0x12, .power = 10, .preambleLength = 8});
   }
 }
 
@@ -33,7 +35,9 @@ OOK::OOK(uint32_t bitUsDuration, float freq, int8_t minPower, int8_t maxPower)
   if constexpr (!HW::kHasRadio)
     return;
   kRadio.standby(); // As beginLora()
-  if (int16_t err = kRadio.beginFSK(freq, 4.8f, 5.f, 156.2f, mMinPower, 16, kTcxoVoltage)) {
+  kRadio.tcxoVoltage = kTcxoVoltage;
+  if (int16_t err = kRadio.beginFSK({.frequency = RADIOLIB_UNIT_MEGA_FLT(freq), .bitRate = 4'800, .frequencyDeviation = 5'000,
+                                        .receiverBandwidth = 156'200, .power = mMinPower, .preambleLength = 16})) {
     ESP_LOGE("Radio", "OOK error: %d", err);
   }
   // kRadio.setFrequency(freq); // Initially set to correct freq already
@@ -62,8 +66,8 @@ void Signal::FixedWidthPWM::send() const {
 }
 
 int16_t OOK::setOutputPowerFast(int8_t power) {
-  if (auto state = kRadio.checkOutputPower(power, NULL))
-    return state;
+  if (power < RADIOLIB_SX1262_POUT_MIN || power > RADIOLIB_SX1262_POUT_MAX)
+    return RADIOLIB_ERR_INVALID_OUTPUT_POWER;
   const uint8_t data[] = { static_cast<uint8_t>(power), RADIOLIB_SX126X_PA_RAMP_10U };
   return kModule.SPIwriteStream(RADIOLIB_SX126X_CMD_SET_TX_PARAMS, data, 2);
 }

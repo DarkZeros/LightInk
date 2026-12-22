@@ -17,6 +17,14 @@
 
 #include "esp32-hal-log.h"
 
+// sleep_wrap.cpp keeps IDF away from the slow clock calibration, these are the real functions
+#if CONFIG_IDF_TARGET_ESP32
+extern "C" uint32_t __real_rtc_clk_cal(soc_clk_freq_calculation_src_t sel, uint32_t cycles);
+extern "C" void __real_esp_clk_slowclk_cal_set(uint32_t cal);
+#define rtc_clk_cal __real_rtc_clk_cal
+#define esp_clk_slowclk_cal_set __real_esp_clk_slowclk_cal_set
+#endif
+
 namespace {
   RTC_SLOW_ATTR bool kPrev{false};
   RTC_SLOW_ATTR std::atomic<uint16_t> kLock{0};

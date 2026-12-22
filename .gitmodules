@@ -1,14 +1,10 @@
 [submodule "esp-idf"]
 	path = firmware/esp-idf
-	url = https://github.com/DarkZeros/esp-idf
-	branch = lightmyink_v6.1
-[submodule "arduino"]
-	path = components/arduino
-	url = https://github.com/espressif/arduino-esp32.git
+	url = https://github.com/espressif/esp-idf
+	branch = release/v6.1
 [submodule "WiFiManager"]
 	path = firmware/components/WiFiManager/WiFiManager
-	url = https://github.com/DarkZeros/WiFiManager
-	branch = lightmyink_v6
+	url = https://github.com/tzapu/WiFiManager
 [submodule "BusIO"]
 	path = firmware/components/GfxLibrary/Adafruit_BusIO
 	url = https://github.com/adafruit/Adafruit_BusIO
@@ -26,16 +22,13 @@
 	url = https://github.com/bblanchon/ArduinoJson
 [submodule "ArduinoNvs"]
 	path = firmware/components/ArduinoNvs/ArduinoNvs
-	url = https://github.com/DarkZeros/ArduinoNvs
+	url = https://github.com/rpolitex/ArduinoNvs
 [submodule "components/magic_enum/magic_enum"]
 	path = firmware/components/magic_enum/magic_enum
 	url = https://github.com/Neargye/magic_enum.git
 [submodule "components/sunset/sunset"]
 	path = firmware/components/sunset/sunset
 	url = https://github.com/buelowp/sunset
-[submodule "components/NeoGPS"]
-	path = components/NeoGPS
-	url = https://github.com/SlashDevin/NeoGPS
 [submodule "components/radioLib/RadioLib"]
 	path = firmware/components/radioLib/RadioLib
 	url = https://github.com/jgromes/RadioLib

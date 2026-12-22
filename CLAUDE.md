@@ -13,7 +13,7 @@ Three sub-projects live in one git repo:
 
 ## Building the firmware
 
-The ESP-IDF is a **git submodule** (`firmware/esp-idf`, branch `lightmyink_v6.1`: v6.1 plus five local sleep/touch patches — do not assume it matches upstream). All commands run from `firmware/`.
+The ESP-IDF is a **git submodule** (`firmware/esp-idf`) pinned to the stock `v6.1.1` tag. The sleep tweaks live in the firmware: `main/sleep_wrap.cpp` (ESP32 only, linked with `-Wl,--wrap`) stops IDF from measuring or changing the RTC slow clock calibration, which belongs to `Power::`, and shortens the RC_FAST wait on deep sleep. The library submodules are unmodified upstream too. All commands run from `firmware/`.
 
 ```bash
 git submodule update --init --recursive     # first checkout only
@@ -87,7 +87,7 @@ WiFi/NTP/geolocation live in `Core::NTPSync()` (`core.cpp`): connects via creden
 - **C++23**, `-fpermissive -Wno-volatile`, size-optimized (`-Os`). Uses `magic_enum`, `fmt`, `std::optional`, `std::variant`, `std::future`/`std::async` (deferred + async launch) heavily.
 - Member fields use an `m`-prefix (`mTime`, `mDisplay`); compile-time constants use a `k`-prefix (`kSettings`, `kDSState`, `kMaxTimeGpsOn`).
 - Dependencies are managed two ways: git submodules under `firmware/components/` (see `.gitmodules`: WiFiManager, Adafruit GFX/BusIO, NTPClient, Time, ArduinoJson, ArduinoNvs, magic_enum, sunset, RadioLib) and IDF Component Manager entries in `main/idf_component.yml` (`espressif/fmt`, `espressif/arduino-esp32`). New `main/` source files must be added to the `srcs` list in `main/CMakeLists.txt`.
-- The Arduino core is `espressif/arduino-esp32` 4.0.0-rc1 from the component registry. `sdkconfig.defaults` holds the settings common to both targets, including `CONFIG_ARDUINO_SELECTIVE_COMPILATION` and the list of Arduino libraries left out.
+- The Arduino core is `espressif/arduino-esp32` 4.0.0 from the component registry. `sdkconfig.defaults` holds the settings common to both targets, including `CONFIG_ARDUINO_SELECTIVE_COMPILATION` and the list of Arduino libraries left out.
 - `main/format.sh` documents the clang-format style (LLVM base + aligned macros/assignments), though most of the codebase predates it.
 
 ## Working on power-sensitive code
