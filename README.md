@@ -62,7 +62,7 @@ The project goals are:
   - [X] SunSet Sunrise
   - [ ] Tides
   - [ ] Pictures, etc
-- [ ] Configurable Alarms
+- [X] Configurable Alarms
 - [ ] BT - Companion App ([android/](android/README.md), [protocol](docs/ble_protocol.md))
   - [X] Pairing and settings sync
   - [ ] LoRa messages through the phone
