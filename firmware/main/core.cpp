@@ -765,8 +765,8 @@ void Core::bootSync()
             mGps.on();
             setNextUpdate(Gps::kGpsUpdateRate.count());
         }
-    } else {
-        // HACK: Set a fixed location to start with
+    } else if (!mGps.mData.mLocation) {
+        // HACK: Set a fixed location to start with, if the network gave none
         mGps.mData.mLocation = Gps::Data::Location{.mLat=51.438412, .mLon=-0.511787};
     }
 }
