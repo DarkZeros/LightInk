@@ -4,7 +4,7 @@ import java.util.UUID
 
 /**
  * Wire format shared with the watch firmware (firmware/main/ble.cpp and
- * remote_settings.cpp). Described in docs/ble_protocol.md: change both sides together.
+ * settings_table.cpp). Described in docs/ble_protocol.md: change both sides together.
  *
  * The watch is the BLE central. The phone advertises [advertisement] all the time and
  * hosts a GATT service the watch connects to for a few hundred ms when there is

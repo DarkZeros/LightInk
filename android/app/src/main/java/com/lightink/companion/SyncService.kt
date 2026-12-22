@@ -42,8 +42,8 @@ import java.util.UUID
 
 /**
  * Keeps the phone reachable for the watch: advertises the LightInk payload and serves
- * the GATT service. The watch decides when to talk (a short window while its display
- * refreshes).
+ * the GATT service. The watch decides when to talk (a short window on some of its timer
+ * wakes).
  *
  * It's a foreground service, with its notification, while pairing, while changes wait,
  * or with "Always reachable" (on by default, then the notification is a quiet one).
