@@ -30,15 +30,15 @@ struct Power {
         ~Lock() { Power::unlock(flag); }
     };
 
-    // The RTC runs on the internal 150 kHz RC while one is alive, on the boards whose
-    // 32 kHz is the PCF8563 CLKOUT (EXT_OSC). With touch in SW mode, a tone or the motor,
-    // light sleep timed by that input wakes with corrupt memory or never wakes (HW v3/v4).
-    // Counted, they nest. Light sleep stays on, its timing is a bit less exact meanwhile
+    // The RTC runs on the internal 150 kHz RC while this is alive, on the boards whose
+    // 32 kHz is the PCF8563 CLKOUT (EXT_OSC): light sleep timed by that input flips bits
+    // in RAM or never wakes (HW v3/v4). Core holds it for the whole wake, only deep sleep
+    // and the wake stub run on the 32 kHz. Only one at a time
     struct RcClock {
         RcClock();
         ~RcClock();
     };
-    // The 32 kHz calibration: applied now, or when the last RcClock ends
+    // The 32 kHz calibration: applied now, or when the RcClock ends
     static void setSlowClockCal(uint32_t cal);
 
     // Excludes other tasks and cores from the rail state and the RTC hold registers.

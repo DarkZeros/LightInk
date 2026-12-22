@@ -3,6 +3,7 @@
 #include <atomic>
 #include <functional>
 #include <future>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -18,6 +19,7 @@
 #include "secrets.h"
 #include "time.h"
 #include "peripherals.h"
+#include "power.h"
 
 /* This is the primary class of the project.
  * It has the entry point from deepsleep as well as all
@@ -53,6 +55,7 @@ public:
     void syncPhone();
     Ble::Watch bleWatch();
 
+    std::optional<Power::RcClock> mRcClock {std::in_place}; // First, up to the deep sleep
     Time mTime;
     Battery mBattery;
     const bool mFirstTimeBoot;

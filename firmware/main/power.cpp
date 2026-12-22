@@ -42,14 +42,12 @@ namespace {
   constexpr uint32_t kRcNominalCal = (1'000'000ULL << RTC_CLK_CAL_FRACT) / 150'000;
   // ~0.4 ms. The time runs ~0.3% fast on the RC meanwhile: it is faster in light sleep
   constexpr uint32_t kRcCalCycles = 64;
-  // ~4 ms each, rtc_clk_cal() gives 0 for a single missing edge. A rail drop (the
-  // Speaker's lock ends just before) stops the input 1.8 to 2.7 ms later, the first
-  // check spans that
+  // ~4 ms each, rtc_clk_cal() gives 0 for a single missing edge. A rail drop just
+  // before stops the input 1.8 to 2.7 ms later, the first check spans that
   constexpr uint32_t kXtalCheckCycles = 128;
   constexpr int kXtalChecks = 3;
 
   std::mutex sRcMutex;
-  uint32_t sRcUsers{0};
   uint32_t sXtalCal{0};
   portMUX_TYPE sRcSwitch = portMUX_INITIALIZER_UNLOCKED;
 
@@ -74,7 +72,7 @@ Power::RcClock::RcClock() {
 #if CONFIG_RTC_CLK_SRC_EXT_OSC
   std::lock_guard lock{sRcMutex};
   // Still on the RC if the 32 kHz didn't come back last time
-  if (sRcUsers++ || rtc_clk_slow_src_get() != SOC_RTC_SLOW_CLK_SRC_XTAL32K)
+  if (rtc_clk_slow_src_get() != SOC_RTC_SLOW_CLK_SRC_XTAL32K)
     return;
   sXtalCal = esp_clk_slowclk_cal_get();
   setSlowClock(SOC_RTC_SLOW_CLK_SRC_RC_SLOW, kRcNominalCal);
@@ -87,8 +85,6 @@ Power::RcClock::RcClock() {
 Power::RcClock::~RcClock() {
 #if CONFIG_RTC_CLK_SRC_EXT_OSC
   std::lock_guard lock{sRcMutex};
-  if (--sRcUsers)
-    return;
   rtc_clk_32k_enable_external();
   for (int i = 0; i < kXtalChecks; ++i) {
     if (rtc_clk_cal(CLK_CAL_32K_XTAL, kXtalCheckCycles)) {
