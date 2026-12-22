@@ -165,6 +165,9 @@ struct Speaker {
     LEDC.channel_group[kSpeedMode].channel[kChannel].conf1.duty_num = 1;
     LEDC.channel_group[kSpeedMode].channel[kChannel].conf1.duty_cycle = 1;
     LEDC.channel_group[kSpeedMode].channel[kChannel].conf1.duty_scale = 0;
+    // The duty is only taken with duty_start. Without it a note keeps the duty of the one
+    // before, which at a lower resolution is 100%: silence
+    LEDC.channel_group[kSpeedMode].channel[kChannel].conf1.duty_start = 1;
     // Trigger low-speed channel update (no spin-wait)
     LEDC.channel_group[kSpeedMode].channel[kChannel].conf0.low_speed_update = 1;
   }
