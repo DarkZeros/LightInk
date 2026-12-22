@@ -737,9 +737,10 @@ bool Core::NTPSync()
     mTime.readTime();
 
     ESP_LOGI("NTP", "Sync done");
-    char msg[32];
-    std::snprintf(msg, sizeof(msg), "NTP synced\n%02d:%02d:%02d\nUTC%+d", mNow.Hour, mNow.Minute, mNow.Second,
-                  kSettings.mTime.mMinutesWest / 60);
+    const int west = kSettings.mTime.mMinutesWest;
+    char msg[48];
+    std::snprintf(msg, sizeof(msg), "NTP synced\n%02d:%02d:%02d\nUTC%+d:%02d", mNow.Hour, mNow.Minute, mNow.Second,
+                  west / 60, std::abs(west % 60));
     kSettings.mUi.popup(msg);
     return true;
 }

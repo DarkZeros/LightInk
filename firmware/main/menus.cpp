@@ -119,7 +119,7 @@ UI::Any Core::generateMenus() {
         UI::Number{"UTC",
           []{ return kSettings.mTime.mMinutesWest / 60;},
           [](int v){ auto& west = kSettings.mTime.mMinutesWest;
-                    west = std::clamp<int16_t>(west + v * 60, -12 * 60, 12 * 60);}
+                    west = std::clamp<int16_t>(west + v * 60, -12 * 60, 14 * 60);}
         },
       }},
       UI::Menu{"Calibration", {
