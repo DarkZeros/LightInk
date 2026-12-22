@@ -54,9 +54,10 @@ namespace {
 
 SemaphoreHandle_t sSem = NULL;
 void isr(void* ) {
-  BaseType_t woken;
+  BaseType_t woken = pdFALSE;
   gpio_intr_disable((gpio_num_t)HW::Display::Busy);
   xSemaphoreGiveFromISR(sSem, &woken);
+  portYIELD_FROM_ISR(woken); // Not at the next tick
 }
 
 // SPI related
