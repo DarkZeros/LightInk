@@ -103,6 +103,7 @@ void Touch::setUp(bool onlyMenuLight) {
   kDSState.lightPad = HW::Touch::Pad[mSettings.mMap[HW::Touch::BotL]];
 }
 
+#if (HW_VERSION < 10)
 namespace {
   std::atomic<int> sManualUsers{0};
   std::atomic<uint32_t> sLastMeasureMs{0};
@@ -111,6 +112,7 @@ namespace {
   // Interval of the rate setUp() applied, measureNow() keeps to it. 0 before any setUp()
   uint32_t appliedIntervalMs() { return mApplied ? intervalMs(mApplied->rate) : 0; }
 }
+#endif
 
 Touch::Manual::Manual() {
 #if (HW_VERSION < 10)
