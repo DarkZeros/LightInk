@@ -488,17 +488,17 @@ std::vector<Rect> EclipseWatchface::render() {
     } else if (nowSeconds < TOTAL_BEGIN) {
 
         status = "PARTIAL";
-        const_cast<Core&>(mCore).mNextUpdate = 30;
+        const_cast<Core&>(mCore).setNextUpdate(30);
 
     } else if (nowSeconds <= TOTAL_END) {
 
         status = "TOTALITY";
-        const_cast<Core&>(mCore).mNextUpdate = 2;
+        const_cast<Core&>(mCore).setNextUpdate(2);
 
     } else if (nowSeconds <= PARTIAL_END) {
 
         status = "PARTIAL";
-        const_cast<Core&>(mCore).mNextUpdate = 30;
+        const_cast<Core&>(mCore).setNextUpdate(30);
 
     } else {
 
