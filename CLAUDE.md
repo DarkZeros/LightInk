@@ -48,6 +48,8 @@ The firmware has **no main loop**. `app_main` (`main/main.cpp`) enables power ma
 2. Draws either the watchface (when `kSettings.mUi.mDepth < 0`) or the current menu UI element.
 3. Computes how long to sleep (adaptive `stepSize` based on battery %, night mode, and any `setNextUpdate()` request), arms the wake sources, and enters deep sleep.
 
+The RTC runs on the PCF8563 CLKOUT on v1-v4 (`EXT_OSC`) and on a 32.768 kHz crystal on V5 (`EXT_CRYS` in `sdkconfig.defaults.v5`); if the crystal doesn't start, IDF falls back to the RC and `Time::calSet()` measures its calibration.
+
 State that must survive deep sleep lives in `RTC_DATA_ATTR` globals — chiefly `kSettings` (`main/settings.h`, the full persisted config tree) and `kDSState` (`main/deep_sleep.h`, wake-stub bookkeeping).
 
 ### The deep-sleep wake stub — the key power trick

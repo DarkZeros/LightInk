@@ -34,7 +34,11 @@ class Time {
     tmElements_t mElements;
 
 public:
-    explicit Time(TimeSettings& settings) : mSettings{settings} {readTime();};
+    // Each boot picks the slow clock again (V5: the crystal, or the RC if it doesn't run)
+    explicit Time(TimeSettings& settings) : mSettings{settings} {
+        calSet();
+        readTime();
+    };
 
     void readTime();
     void setTime(const timeval);

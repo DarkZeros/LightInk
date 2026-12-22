@@ -3,13 +3,15 @@
 #include "sys/time.h"
 #include "esp32-hal-log.h"
 #include "esp_private/esp_clk.h"
+#include "soc/rtc.h"
 
 #include <algorithm>
 
-// sleep_wrap.cpp keeps IDF away from the slow clock calibration, this is the real function
+// sleep_wrap.cpp keeps IDF away from the slow clock calibration, these are the real functions
 #if CONFIG_IDF_TARGET_ESP32
 extern "C" void __real_esp_clk_slowclk_cal_set(uint32_t cal);
 #define esp_clk_slowclk_cal_set __real_esp_clk_slowclk_cal_set
+extern "C" uint32_t __real_rtc_clk_cal(soc_clk_freq_calculation_src_t sel, uint32_t cycles);
 #endif
 
 void Time::readTime() {
@@ -53,7 +55,13 @@ void Time::setTime(const timeval tm) {
 }
 
 void Time::calSet() const {
-    esp_clk_slowclk_cal_set(mSettings.mCalibration);
+    uint32_t cal = mSettings.mCalibration;
+#if CONFIG_RTC_CLK_SRC_EXT_CRYS
+    // The crystal doesn't run, IDF switched to the RC: the time needs the RC's calibration
+    if (rtc_clk_slow_src_get() != SOC_RTC_SLOW_CLK_SRC_XTAL32K)
+        cal = __real_rtc_clk_cal(CLK_CAL_RTC_SLOW, 64);
+#endif
+    esp_clk_slowclk_cal_set(cal);
 }
 void Time::calUpdate() {
     if (!mSettings.mSync) {
