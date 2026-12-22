@@ -315,10 +315,9 @@ Core::Core()
         kDSState.minutes = nextFullWake - mNow.Minute - firstMinutesSleep;
         // ESP_LOGE("", "min %d step %d wait %ld", kDSState.minutes, stepSize, kDSState.updateWait);
         kDSState.stepSize = stepSize;
-        // Only trigger the wakeupstub if there is more than 1 minute left
-        if (!stub) {
-            esp_set_deep_sleep_wake_stub(NULL);
-        } else if (kDSState.minutes > 0) {
+        // With no minute left for it to draw, the stub only handles the light button
+        esp_set_deep_sleep_wake_stub(stub ? &wake_stub_deepsleep : NULL);
+        if (stub && kDSState.minutes > 0) {
             // BUSY wakes us through ext1, it works with RTC_PERIPH off unlike ext0. Only
             // set up the pin here, the wake stub arms ext1 itself while the display
             // refreshes. RTC_PERIPH is off, so the hold is what keeps the pad configured.
@@ -331,7 +330,6 @@ Core::Core()
                 kDSState.radioWakePin = HW::kHasRadio && Radio::isListening()
                     ? BIT(rtc_io_number_get((gpio_num_t)HW::Lora::Dio1)) : 0;
             }
-            esp_set_deep_sleep_wake_stub(&wake_stub_deepsleep);
         }
         auto nextMinute = secondsWait * 1'000'000 - mTime.getTimeval().tv_usec;
         esp_sleep_enable_timer_wakeup(nextMinute + (firstMinutesSleep - 1) * 60'000'000);
