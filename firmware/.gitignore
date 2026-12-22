@@ -4,7 +4,8 @@ managed_components/
 *.bin
 *.elf
 dependencies.lock
-/__pycache__/
+__pycache__/
+.cache/
 
 # Ignore compiled files
 *.o
