@@ -26,6 +26,7 @@
 #include "trace.h"
 
 #include "esp_attr.h"
+#include "soc/rtc_io_reg.h"
 #include "soc/rtc_periph.h"
 #include "soc/rtc.h"
 #include "hal/rtc_cntl_ll.h"
@@ -100,11 +101,16 @@ void RTC_IRAM_ATTR wake_stub_deepsleep(void)
   
   // If we were waiting for a display finish, we need to complete it first
   if (kDSState.displayBusy) {
-    kDSState.displayBusy = false;
     if constexpr (HW::kHasDisplayBusyWake) {
+      // A touch came before the refresh ended: the panel still needs its rail. Back to
+      // sleep, BUSY is still armed and the touch wakes us again after it
+      const uint32_t rtcPins = REG_READ(RTC_GPIO_IN_REG) >> RTC_GPIO_IN_NEXT_S;
+      if (wakeupCause == 256 && (rtcPins & kDSState.busyWakePin))
+        esp_wake_stub_sleep(&wake_stub_deepsleep);
       // Only listen to BUSY during the refresh
       setBusyWakeup(false);
     }
+    kDSState.displayBusy = false;
 
     // Go back to low power mode, since to update the RAM low power is enough
     Power::unlock(Power::Flag::Display);
