@@ -216,7 +216,8 @@ UI::Any Core::generateMenus() {
             regenerateMenus();
           }}
         : UI::Action{"Pair phone", [&]{ pairPhone(); }},
-      UI::Action{"Sync now", [&]{ syncPhone(); }},
+      UI::Optional{[]{ return kSettings.mBle.mPeer.has_value(); },
+        UI::Action{"Sync now", [&]{ syncPhone(); }}},
       UI::Loop<SyncEvery>{"Auto", kSettings.mBle.mEvery},
       UI::Text{[&]{ return bleStatus(mTime); }},
     }},
