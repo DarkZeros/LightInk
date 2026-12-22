@@ -26,7 +26,9 @@ uint16_t Battery::readVoltageScaledAveraged() const {
         // Still no average, use this value as starting point
         av = total;
     } else {
-        av += (total - mSettings.mVoltage) / mSettings.mAverages;
+        // Signed and rounded: the average must not settle below the readings
+        const int diff = int(total) - av, n = mSettings.mAverages;
+        av += (diff + (diff < 0 ? -n : n) / 2) / n;
     }
     return av;
 }
@@ -58,7 +60,8 @@ uint16_t Battery::readVoltageScaled() const {
 }
 
 uint16_t Battery::percent() const {
-    auto it = std::lower_bound(kLipoVolt2Perc.begin(), kLipoVolt2Perc.end(), 
+    // Between two entries always, also for a reading outside the table
+    auto it = std::lower_bound(kLipoVolt2Perc.begin() + 1, kLipoVolt2Perc.end() - 1,
         std::pair<uint8_t, uint16_t>{0, mCurVoltage},
         [](auto& a, auto& b) { return a.second < b.second; }
     );
