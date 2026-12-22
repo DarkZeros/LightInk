@@ -667,7 +667,11 @@ bool fetchLocationTz(int16_t& minutesWest, std::optional<Gps::Data::Location>& l
     http.setTimeout(kTimeoutMs);
     http.begin("http://ip-api.com/json/?fields=lat,lon,offset");
 
+    // One call without a feed, longer than a wake's limit at worst: DNS (7 s per server),
+    // connect and headers
+    Watchdog::start(30'000);
     int code = http.GET();
+    Watchdog::start();
     if (code != 200) {
         ESP_LOGE("Geo", "HTTP %d", code);
         http.end();
