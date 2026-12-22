@@ -162,8 +162,9 @@ private fun AlarmDialog(
     var edited by remember { mutableStateOf(alarm) }
     var pickTime by remember { mutableStateOf(false) }
     var pickDate by remember { mutableStateOf(false) }
-    // Rings at some time once it is switched on
-    val possible = edited.switchedOn().next(Alarm.currentMinute()) != null
+    // As it would be saved: a date that passed is already the next one
+    val saved = edited.switchedOn()
+    val possible = saved.next(Alarm.currentMinute()) != null
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -180,11 +181,18 @@ private fun AlarmDialog(
                 }
                 when (edited.mode) {
                     Alarm.Mode.SINGLE -> Field("Date") {
-                        TextButton(onClick = { pickDate = true }) { Text(dateText(edited.date)) }
+                        TextButton(onClick = { pickDate = true }) { Text(dateText(saved.date)) }
                     }
                     Alarm.Mode.WEEKLY -> Days(edited.days) { edited = edited.copy(days = it) }
                     else -> Text(
                         "Hours and minutes, counted from the moment you save. The watch gets it at its next sync.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (!possible) {
+                    Text(
+                        if (edited.isTimer) "Set a time over 00:00" else "Pick at least one day",
+                        color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -202,6 +210,7 @@ private fun AlarmDialog(
             }
         },
         confirmButton = {
+            // Again, a timer counts from now
             TextButton(onClick = { onSave(edited.switchedOn()) }, enabled = possible) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
@@ -226,7 +235,7 @@ private fun AlarmDialog(
     if (pickDate) {
         // The picker counts in UTC days
         val date = rememberDatePickerState(
-            edited.date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            saved.date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
             yearRange = 2024..2099, // As the watch
         )
         DatePickerDialog(

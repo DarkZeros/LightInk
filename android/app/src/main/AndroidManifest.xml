@@ -24,8 +24,10 @@
         android:theme="@style/Theme.LightInk"
         tools:targetApi="34">
 
+        <!-- Compose lays out again by itself: rotating or folding keeps what is being edited -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden"
             android:exported="true"
             android:launchMode="singleTop">
             <intent-filter>

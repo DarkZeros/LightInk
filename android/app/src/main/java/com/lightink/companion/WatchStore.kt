@@ -51,7 +51,9 @@ data class WatchState(
         if (pairing) return Protocol.FLAG_PAIRING
         var flags = 0
         if (pendingCount > 0) flags = flags or Protocol.FLAG_PENDING
-        if (values.isEmpty()) flags = flags or Protocol.FLAG_WANT_STATE
+        // No alarms yet: the app was updated from one that didn't know them
+        val noAlarms = alarms.isEmpty() && settings.any { it.kind == Protocol.Kind.ALARM }
+        if (values.isEmpty() || noAlarms) flags = flags or Protocol.FLAG_WANT_STATE
         if (settings.isEmpty() || wantSchema) flags = flags or Protocol.FLAG_WANT_SCHEMA
         return flags
     }

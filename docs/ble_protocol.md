@@ -69,7 +69,7 @@ Flags:
 |--------|---------------|-----------------------------------------------------------|
 | `0x01` | `PAIRING`     | The app is on its pairing screen                          |
 | `0x02` | `PENDING`     | Changes made in the app wait for the watch                |
-| `0x04` | `WANT_STATE`  | The app has no values from the watch                      |
+| `0x04` | `WANT_STATE`  | The app has no values from the watch, or no alarms        |
 | `0x08` | `WANT_SCHEMA` | The app has no settings description, or an outdated one   |
 
 The scan response carries the service UUID, for debugging tools. The watch scans

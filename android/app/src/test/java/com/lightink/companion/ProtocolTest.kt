@@ -121,6 +121,16 @@ class ProtocolTest {
     }
 
     @Test
+    fun asksForAlarmsItNeverGot() {
+        fun setting(id: Int, kind: Protocol.Kind) = Protocol.Setting(id, kind, "G", "N", 0, 1, emptyList())
+        val s = WatchState(token = 1, settings = listOf(setting(4, Protocol.Kind.INT)), values = mapOf(4 to 8))
+        assertEquals(0, s.advertisementFlags())
+        val updated = s.copy(settings = s.settings + setting(70, Protocol.Kind.ALARM))
+        assertEquals(Protocol.FLAG_WANT_STATE, updated.advertisementFlags())
+        assertEquals(0, updated.copy(alarms = mapOf(70 to alarm)).advertisementFlags())
+    }
+
+    @Test
     fun alarmsRing() {
         val zone = ZoneId.of("Europe/Madrid")
         fun minute(d: Int, h: Int, m: Int) =
