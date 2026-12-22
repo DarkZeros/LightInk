@@ -85,7 +85,7 @@ lightink/
 ├── firmware/
 │   ├── main/         # The LightInk firmware code
 │   ├── components/   # Other components & subprojects used in the builds
-│   └── esp-idf/      # The ESP-IDF version used to build (it has changes compared to upstream)
+│   └── esp-idf/      # The ESP-IDF version used to build (stock upstream release)
 │   ...               # Other misc files like partitions / sdkconfig / ...
 │
 ├── android/          # The companion app (pairing and settings over Bluetooth)

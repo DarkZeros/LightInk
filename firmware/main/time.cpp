@@ -6,6 +6,12 @@
 
 #include <algorithm>
 
+// sleep_wrap.cpp keeps IDF away from the slow clock calibration, this is the real function
+#if CONFIG_IDF_TARGET_ESP32
+extern "C" void __real_esp_clk_slowclk_cal_set(uint32_t cal);
+#define esp_clk_slowclk_cal_set __real_esp_clk_slowclk_cal_set
+#endif
+
 void Time::readTime() {
     gettimeofday(&mTv, NULL);
     // Apply timezone manually only to Elements

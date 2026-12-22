@@ -1,10 +1,10 @@
 ## IDF Component Manager Manifest File
 dependencies:
   espressif/fmt: ^12.2.0
-  espressif/arduino-esp32: "==4.0.0-rc1"
+  espressif/arduino-esp32: "==4.0.0"
   ## Required IDF version
   idf:
-    version: '>=6.1.0'
+    version: '>=6.1.1'
   # # Put list of dependencies here
   # # For components maintained by Espressif:
   # component: "~1.0.0"
