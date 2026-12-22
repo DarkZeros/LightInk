@@ -82,6 +82,8 @@ std::vector<uint8_t> read(const char* key) {
 bool write(const char* key, std::span<const uint8_t> data) {
     if constexpr (kLog)
         stats("before write");
+    if (!init()) // Before the lock: the one inside it would drop the rail at its end
+        return false;
     HighRail rail;
     Handle h(NVS_READWRITE);
     return h.mOpen && check(nvs_set_blob(h.mHandle, key, data.data(), data.size()), "write", key) == ESP_OK
@@ -89,6 +91,8 @@ bool write(const char* key, std::span<const uint8_t> data) {
 }
 
 void erase(const char* key) {
+    if (!init()) // As write()
+        return;
     HighRail rail;
     Handle h(NVS_READWRITE);
     if (h.mOpen && nvs_erase_key(h.mHandle, key) == ESP_OK)
