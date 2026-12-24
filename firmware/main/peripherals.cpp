@@ -91,6 +91,9 @@ struct Speaker {
     // Enable light sleep while Speaker active
     esp_sleep_pd_config(ESP_PD_DOMAIN_RC_FAST, ESP_PD_OPTION_ON);
     gpio_sleep_sel_dis((gpio_num_t)HW::kSpeakerPin);
+    // Nothing holds this pad on purpose, but the hold bit is kept in deep sleep and over a
+    // software reset: a stray one would mute every sound until a power-on or EN reset
+    gpio_hold_dis((gpio_num_t)HW::kSpeakerPin);
 
     // Set up channel config, never changes
     constexpr ledc_channel_config_t ledc_channel = {
