@@ -30,6 +30,10 @@ void __wrap_esp_clk_slowclk_cal_set(uint32_t cal) {
 void __wrap_rtc_sleep_low_init(uint32_t period, bool deepSleep) {
   __real_rtc_sleep_low_init(period, deepSleep);
   REG_SET_FIELD(RTC_CNTL_TIMER1_REG, RTC_CNTL_CK8M_WAIT, RTC_CNTL_CK8M_WAIT_SLP_CYCLES);
+  // With the bias asleep, light sleep on the 32 kHz while touch measures flips bits in RAM.
+  // Awake it takes ~0.5 mA more in light sleep. IDF clears it for deep sleep
+  if (!deepSleep)
+    REG_SET_BIT(RTC_CNTL_OPTIONS0_REG, RTC_CNTL_BIAS_FORCE_NOSLEEP);
 }
 
 }
