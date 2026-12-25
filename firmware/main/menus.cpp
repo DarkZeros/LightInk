@@ -10,7 +10,58 @@
 #include <atomic>
 #include <cstdio>
 
-std::vector<UI::Any> buildRadios() {
+namespace {
+
+// What Capture can listen for: every frequency in kSignals at any rate, and at the known ones
+struct CapturePreset {
+  float mFrequency;
+  uint16_t mUnit; // us per bit, 0 finds it
+};
+std::vector<CapturePreset> capturePresets() {
+  std::vector<CapturePreset> presets;
+  auto add = [&](float freq, uint16_t unit) {
+    for (auto& p : presets)
+      if (p.mFrequency == freq && p.mUnit == unit)
+        return;
+    presets.push_back({freq, unit});
+  };
+  add(433.92f, 0);
+  for (uint32_t known : {0, 1})
+    for (auto& group : kSignals)
+      for (auto& entry : group.mSequences)
+        std::visit([&](auto& s) { add(s.mFrequency, known * s.mBitMicros); }, entry.mSequence);
+  return presets;
+}
+RTC_DATA_ATTR uint8_t sPreset {0};
+
+UI::Menu captureMenu(Core& core) {
+  const auto presets = capturePresets();
+  const auto preset = presets[sPreset % presets.size()];
+  const size_t count = presets.size();
+  char name[20];
+  std::snprintf(name, sizeof(name), preset.mUnit ? "%.2f %uus" : "%.2f any", preset.mFrequency, preset.mUnit);
+  return {"Capture", {
+    UI::Action{"Listen", [&core, preset]{ core.captureSignal(preset.mFrequency, preset.mUnit); }},
+    // Each press takes the next one
+    UI::Action{name, [&core, count]{
+      sPreset = (sPreset + 1) % count;
+      core.regenerateMenus(); // For the name of the entry
+    }},
+    UI::Optional{[]{ return Radio::lastCapture().mFrequency > 0; },
+      UI::Action{"Replay last", []{ Radio::lastCapture().replay(); }}},
+    UI::Text{[] -> std::string {
+      auto& last = Radio::lastCapture();
+      if (!last.mFrequency)
+        return "\nNothing captured";
+      const char* known = last.knownName();
+      return "\n" + (known ? known + std::string("\n") : "") + last.describe();
+    }},
+  }};
+}
+
+} // namespace
+
+std::vector<UI::Any> buildRadios(Core& core) {
   std::vector<UI::Any> radios;
   for (auto& group : kSignals) {
     UI::Menu menu{group.mName, {}};
@@ -19,6 +70,8 @@ std::vector<UI::Any> buildRadios() {
     }
     radios.push_back(menu);
   }
+  if constexpr (HW::kHasRadio)
+    radios.push_back(captureMenu(core));
   return radios;
 };
 
@@ -101,6 +154,28 @@ void Core::syncPhone() {
     kSettings.mUi.popup(bleMessage(result));
   if (changed)
     regenerateMenus();
+}
+
+void Core::captureSignal(float freq, uint16_t unit) {
+  char msg[64];
+  std::snprintf(msg, sizeof(msg), "%.2f MHz\nPress the\nremote now\nBACK cancels", freq);
+  // Not runCancellable(): the display is on the same SPI bus, so it has to finish first
+  progress(msg);
+  const auto result = Radio::capture(freq, unit, Cancel{[this]{ return (mTouch.poll() & Touch::BACK) != 0; }});
+  using enum Radio::CaptureResult;
+  auto& ui = kSettings.mUi;
+  switch (result) {
+  case Ok: {
+    auto& last = Radio::lastCapture();
+    const char* known = last.knownName();
+    ui.popup((known ? known + std::string("\n") : "") + last.describe());
+    break;
+  }
+  case NoSignal: ui.popup("No signal"); break;
+  case Unclear: ui.popup("Signal seen\nbut not clear\nTry closer"); break;
+  case Cancelled: ui.mPopup.reset(); break;
+  case Failed: ui.popup("Radio\nfailed"); break;
+  }
 }
 
 UI::Any Core::generateMenus() {
@@ -221,7 +296,7 @@ UI::Any Core::generateMenus() {
       UI::Loop<SyncEvery>{"Auto", kSettings.mBle.mEvery},
       UI::Text{[&]{ return bleStatus(mTime); }},
     }},
-    UI::Menu{"Radio", buildRadios()},
+    UI::Menu{"Radio", buildRadios(*this)},
     UI::Menu{"Test", {
       UI::Action{"Vib 2x75ms", [&]{
         mTasks.emplace_back(std::async(std::launch::async, []{
