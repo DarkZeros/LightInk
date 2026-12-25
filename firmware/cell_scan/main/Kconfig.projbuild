@@ -1,0 +1,19 @@
+menu "LightInk cell scanner"
+
+config LIGHTINK_HW_VERSION
+    int "ESP32 board version (HW_n in ../main/hardware.h)"
+    range 1 5
+    default 4
+
+config LTE_PHY_ANY_CELL
+    bool
+    default y
+
+config CELL_SCAN_SIM_CELL
+    bool "Replace the radio with a recorded cell (tests/run.sh)"
+    default n
+    help
+        For the emulator: the captures come from tests/build/cell.iq, a cell at
+        2140 MHz made on the PC, and the radio is never started.
+
+endmenu
