@@ -51,6 +51,9 @@ public:
     // Bluetooth menu flows, blocking, BACK cancels
     void pairPhone();
     void syncPhone();
+    // Radio menu: listens for a remote on this frequency (MHz) and rate (us per bit, 0 if
+    // it isn't known), blocking, BACK cancels
+    void captureSignal(float freq, uint16_t unit);
     Ble::Watch bleWatch();
 
     Time mTime;

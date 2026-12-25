@@ -11,6 +11,9 @@
 #include <RadioLib.h>
 
 #include "hardware.h"
+#include "ook.h"
+
+class Cancel;
 
 namespace Signal {
   // Up to 64 bits packed MSB first, built at compile time with the _bits literal
@@ -90,6 +93,28 @@ public:
   static void sendSignal(const Signal::Sequence& seq);
 
   bool sendLoraPck(const std::string& pck);
+
+  // The last OOK signal received, kept in RTC memory and in flash
+  struct Capture {
+    static constexpr uint8_t kVersion = 1; // Of the copy in flash
+    uint8_t mVersion {kVersion};
+    int8_t mRssi {0};      // dBm
+    float mFrequency {0};  // MHz, 0 if nothing was captured yet
+    Ook::Frame mFrame;
+
+    // The bits and how it was received, in lines of up to 14 characters
+    std::string describe() const;
+    // Its name in kSignals, nullptr if it isn't one of them
+    const char* knownName() const;
+    void replay() const;
+  };
+  static const Capture& lastCapture();
+
+  enum class CaptureResult { Ok, NoSignal, Unclear, Cancelled, Failed };
+  // Listens for an OOK telegram until one is decoded, up to timeoutMs. Blocks and keeps the
+  // CPU busy: the SX1262 has no OOK demodulator, so its RSSI is read about every 10 us.
+  // unit is the us per bit as in kSignals, 0 if it isn't known
+  static CaptureResult capture(float freq, uint16_t unit, const Cancel& cancel, uint32_t timeoutMs = 30'000);
 
 private:
   void readLoraPck();

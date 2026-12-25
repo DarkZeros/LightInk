@@ -55,6 +55,7 @@ set(srcs
 
     gps.cpp
     radio.cpp
+    ook.cpp
 )
 
 if(IDF_TARGET STREQUAL "esp32")

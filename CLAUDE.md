@@ -35,7 +35,7 @@ Other useful `idf.py` commands: `idf.py build`, `idf.py flash`, `idf.py monitor`
 
 ### Tests
 
-`firmware/pytest.py` is the stock ESP-IDF hello-world example harness (pytest-embedded) and is not wired to the LightInk app — there is no meaningful firmware test suite here yet.
+`firmware/pytest.py` is the stock ESP-IDF hello-world example harness (pytest-embedded) and is not wired to the LightInk app — there is no meaningful firmware test suite here yet. `tests/ook_test.cpp` checks the OOK decoder on the PC, its first lines have the command.
 
 ## Firmware architecture
 
@@ -77,6 +77,10 @@ Popups show on the menus and on the watchface. On the watchface every frame with
 ### Phone sync over BLE — `main/ble.cpp`, `main/settings_table.cpp`
 
 The watch is the BLE **central** (NimBLE), the Android app the peripheral that advertises and hosts the GATT service. `Core::Core()` runs `Ble::autoSync()` on timer wakes (never on touch, a button answers at once) when `Ble::due()` (paired, `kSettings.mBle.mEvery` elapsed, battery ≥ 10%): a 300 ms scan, the exchange if either side has news, the app's changes applied, all before the one `draw()` and the hour beep of that wake. Intervals under an hour (5/15 min) schedule their own full wakes through `Ble::nextSyncIn()` → `setNextUpdate()`; the wake stub never syncs. Advertisement flags let the watch skip the connection when neither side has news. The *Bluetooth* menu has Pair (watch shows a passkey, Android asks for it), Sync now, the auto interval, Forget, and the status. The link key is kept in `BlePeer` (NVS + RTC) and used with `ble_gap_encryption_initiate()`, because Android's rotating address can't be resolved by the ESP32 controller. Persistent settings are one table in `settings_table.cpp` (stable ids, never reuse) with one record encoding (`id, len, data`) used for the NVS copy (loaded on cold boot, saved at most hourly when changed, `SettingsTable::save()`), and for the app (`kApp` entries; the app builds its UI from the schema the watch sends). Flash access goes through `storage.cpp`. Wire format: `docs/ble_protocol.md`; it must stay in sync with `android/app/src/main/java/com/lightink/companion/Protocol.kt`.
+
+### OOK capture — `main/ook.cpp`
+
+*Radio > Capture* receives 433 MHz OOK remotes with the SX1262, which can't demodulate OOK: `Radio::capture()` polls its RSSI every ~10 µs with the SPI bus locked (so the display has to be done before), and `Ook::` (no hardware dependencies) slices, finds the rate, and decodes. The last capture is kept in RTC memory and flash, for replay. Details, and why not the ESP32's own I/Q capture: `docs/ook_capture.md`.
 
 ### Networking
 
