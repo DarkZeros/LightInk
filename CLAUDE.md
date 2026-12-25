@@ -82,6 +82,10 @@ The watch is the BLE **central** (NimBLE), the Android app the peripheral that a
 
 WiFi/NTP/geolocation live in `Core::NTPSync()` (`core.cpp`): connects via credentials in `secrets.cpp`, syncs SNTP (`pool.ntp.org`), and fetches lat/lon + timezone offset from `ip-api.com`. WiFi is only powered on transiently because it is expensive.
 
+### LTE cell scanner: `firmware/cell_scan/`
+
+A separate, receive-only firmware for the PICO-D4 boards (not part of the watch's build): NoModem's cell scan (`nomodem/`, an AGPL-3.0 submodule, keep its code out of `main/`) on an ESP32 radio driver of our own. It shares `partitions.csv`, `main/hardware.h` and the `nvs` partition with the watch, reads record 60 (RTC calibration) of the `settings` blob, and must never erase `nvs`. `components/esp_sdr` calls private `libphy` functions checked against IDF v6.1.1 only. `tests/run.sh` runs it in QEMU against a simulated cell. See its README.
+
 ## Conventions
 
 - **C++23**, `-fpermissive -Wno-volatile`, size-optimized (`-Os`). Uses `magic_enum`, `fmt`, `std::optional`, `std::variant`, `std::future`/`std::async` (deferred + async launch) heavily.
