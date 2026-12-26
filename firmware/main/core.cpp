@@ -5,6 +5,8 @@
 #include <fmt/format.h>
 
 #include "driver/rtc_io.h"
+#include "soc/gpio_periph.h"
+#include "soc/io_mux_reg.h"
 #include "esp32-hal.h"
 
 #include "core.h"
@@ -117,6 +119,7 @@ Core::Core()
             continue;
         // ESP_LOGE("", "%d input", i);
         pinMode(i, INPUT);
+        PIN_INPUT_DISABLE(GPIO_PIN_MUX_REG[i]); // See app_main()
     }
 
     // For some reason, seems to be enabled on first boot
