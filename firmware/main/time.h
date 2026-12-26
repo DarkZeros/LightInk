@@ -34,11 +34,7 @@ class Time {
     tmElements_t mElements;
 
 public:
-    // The boot keeps the last calibration, the RC's if the 32 kHz didn't come back
-    explicit Time(TimeSettings& settings) : mSettings{settings} {
-        calSet();
-        readTime();
-    };
+    explicit Time(TimeSettings& settings) : mSettings{settings} {readTime();};
 
     void readTime();
     void setTime(const timeval);

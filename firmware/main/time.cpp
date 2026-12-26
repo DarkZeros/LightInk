@@ -1,10 +1,16 @@
 #include "time.h"
 #include "alarm.h"
-#include "power.h"
 #include "sys/time.h"
 #include "esp32-hal-log.h"
+#include "esp_private/esp_clk.h"
 
 #include <algorithm>
+
+// sleep_wrap.cpp keeps IDF away from the slow clock calibration, this is the real function
+#if CONFIG_IDF_TARGET_ESP32
+extern "C" void __real_esp_clk_slowclk_cal_set(uint32_t cal);
+#define esp_clk_slowclk_cal_set __real_esp_clk_slowclk_cal_set
+#endif
 
 void Time::readTime() {
     gettimeofday(&mTv, NULL);
@@ -47,7 +53,7 @@ void Time::setTime(const timeval tm) {
 }
 
 void Time::calSet() {
-    Power::setSlowClockCal(mSettings.mCalibration);
+    esp_clk_slowclk_cal_set(mSettings.mCalibration);
 }
 void Time::calUpdate() {
     if (!mSettings.mSync) {

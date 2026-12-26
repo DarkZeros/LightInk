@@ -1,5 +1,5 @@
 // IDF functions replaced with -Wl,--wrap, see CMakeLists.txt. ESP32 only.
-// The slow clock calibration belongs to Power (power.cpp), which calls the real ones.
+// The slow clock calibration belongs to Time (time.cpp), which calls the real one.
 
 #include "esp_attr.h"
 #include "esp32/rom/rtc.h"
