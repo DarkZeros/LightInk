@@ -5,11 +5,24 @@
 
 #include "radio.h"
 #include "power.h"
+#include "spi.h"
 
 namespace {
-  // The Module owns the HAL, SX1262 doesn't expose the Module
-  Module kModule(HW::Lora::Cs, HW::Lora::Dio1, HW::Lora::Res, HW::Lora::Busy, SPI,
-                 SPISettings(10'000'000, MSBFIRST, SPI_MODE0));
+  // The radio drives MISO only while selected: its input is on just for that, see app_main()
+  struct Hal : ArduinoHal {
+    using ArduinoHal::ArduinoHal;
+    void spiBeginTransaction() override {
+      Spi::misoInput(true);
+      ArduinoHal::spiBeginTransaction();
+    }
+    void spiEndTransaction() override {
+      ArduinoHal::spiEndTransaction();
+      Spi::misoInput(false);
+    }
+  } kHal(SPI, SPISettings(10'000'000, MSBFIRST, SPI_MODE0));
+
+  // SX1262 doesn't expose the Module
+  Module kModule(&kHal, HW::Lora::Cs, HW::Lora::Dio1, HW::Lora::Res, HW::Lora::Busy);
   SX1262 kRadio(&kModule);
 
   RTC_DATA_ATTR bool kListening {false};
