@@ -185,7 +185,7 @@ Core::Core()
     const bool bootSyncPending = sBootSyncAt;
 
     // Wake up reason affects how to proceed
-    ESP_LOGE("boot","reason %d", wakeup_reason);
+    ESP_LOGD("boot","reason %d", wakeup_reason);
     switch (wakeup_reason) {
     case ESP_SLEEP_WAKEUP_TOUCHPAD: { // Touch!
         handleTouch();
@@ -203,10 +203,10 @@ Core::Core()
             bootSync();
         break;
     case ESP_SLEEP_WAKEUP_EXT1: // LoRa packet, mRadio has read it
-        ESP_LOGE("lora", "ext1 wakeup");
+        ESP_LOGD("lora", "ext1 wakeup");
         break;
     default: // First time boot!
-        ESP_LOGE("", "boot %lu unkown wakeup reason %d", micros(), wakeup_reason);
+        ESP_LOGD("", "boot %lu unkown wakeup reason %d", micros(), wakeup_reason);
         showResetCause();
         break;
     }
@@ -292,7 +292,7 @@ Core::Core()
         // Within this minute a wake of its own, later at the start of the minute it is in
         nextFullWake = std::min(nextFullWake, mNow.Minute + std::max(1, (mNow.Second + seconds) / 60));
         secondsWait = std::min(secondsWait, seconds);
-        ESP_LOGE("Early Wake", "minute %d seconds %d", nextFullWake, secondsWait);
+        ESP_LOGD("Early Wake", "minute %d seconds %d", nextFullWake, secondsWait);
     }
     auto firstMinutesSleep = stepSize - mNow.Minute % stepSize;
     const auto nextPartialWake = firstMinutesSleep + mNow.Minute;
@@ -516,10 +516,10 @@ void Core::handleTouch() {
 
     // Convert to what button was it
     const Touch::Btn btn = Trace::touch(mTouch.readAndClear());
-    ESP_LOGE("parsed", "%d, %s", btn, std::string(magic_enum::enum_name(btn)).c_str());
+    ESP_LOGD("parsed", "%d, %s", btn, std::string(magic_enum::enum_name(btn)).c_str());
 
     auto& ui = kSettings.mUi;
-    ESP_LOGE("ui", "depth%d st%d", ui.mDepth, ui.mDepth < 0 ? -1 : ui.mState[ui.mDepth]);
+    ESP_LOGD("ui", "depth%d st%d", ui.mDepth, ui.mDepth < 0 ? -1 : ui.mState[ui.mDepth]);
 
     // Sound feedback on the menus, and for the press that enters them
     if (kSettings.mTouch.mBeep && (ui.mDepth >= 0 ? btn != Touch::NONE : btn == Touch::MENU))

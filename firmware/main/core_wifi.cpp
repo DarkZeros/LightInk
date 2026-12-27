@@ -39,7 +39,7 @@ static bool connectWifi(uint32_t timeoutMs = 2000)
             delay(100);
         }
         if (WiFi.status() == WL_CONNECTED) {
-            ESP_LOGE("WiFi", "Connected: %s", net.mSsid);
+            ESP_LOGI("WiFi", "Connected: %s", net.mSsid);
             sLastWifi = int8_t(index);
             return true;
         }
@@ -137,10 +137,10 @@ static bool fetchLocationTz(int16_t& minutesWest, std::optional<Gps::Data::Locat
     loc.emplace();
     loc->mLat = doc["lat"].as<float>();
     loc->mLon = doc["lon"].as<float>();
-    ESP_LOGE("Geo", "Loc %f / %f", loc->mLat, loc->mLon);
+    ESP_LOGI("Geo", "Loc %f / %f", loc->mLat, loc->mLon);
 
     minutesWest = doc["offset"].as<int>() / 60;
-    ESP_LOGE("Geo", "minutesWest: %d", minutesWest);
+    ESP_LOGI("Geo", "minutesWest: %d", minutesWest);
 
     return true;
 }
