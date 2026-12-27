@@ -36,9 +36,9 @@ struct LUT {
   constexpr std::array<uint8_t, 153> get() const {
     std::array<uint8_t, 153> a = {};
     for (auto gi = 0; gi < std::size(group); gi++) {
-      auto& g = group[gi];
+      const auto& g = group[gi];
       for(auto pi = 0; pi < std::size(g.phase); pi++) {
-        auto& p = g.phase[pi];
+        const auto& p = g.phase[pi];
         a[gi + 0*std::size(group)] |= p.bb << (6-pi*2);
         a[gi + 1*std::size(group)] |= p.bw << (6-pi*2);
         a[gi + 2*std::size(group)] |= p.wb << (6-pi*2);
@@ -56,6 +56,15 @@ struct LUT {
     }
     return a;
   }
+
+  // The register values, made at compile time: only these bytes go to flash
+  struct Packed {
+    std::array<uint8_t, 153> wave;
+    uint8_t eopt, vgh;
+    std::array<uint8_t, 3> vsh1_vsh2_vsl;
+    uint8_t vcom;
+  };
+  consteval Packed pack() const { return {get(), *eopt, *vgh, *vsh1_vsh2_vsl, *vcom}; }
 };
 
 constexpr auto SSD1681_WAVESHARE_1IN54_V2_LUT_FULL_REFRESH = LUT{

@@ -8,7 +8,7 @@ class Cancel;
 namespace Beep {
 
 // Hourly chime. The names are shown on the menu as they are written here.
-// Roman, Binary and Bells tell the hour, see hourPattern() in beep.cpp
+// Roman, Binary and Bells tell the hour, see beep.cpp
 enum class Sound : uint8_t {
     Casio,
     Chirp,

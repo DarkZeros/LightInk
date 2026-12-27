@@ -60,10 +60,10 @@ enum StateFlag : uint8_t {
 
 // 4c494748-5449-4e4b-0000-0000000000xx, "LIGHTINK", byte order reversed
 #define LIGHTINK_UUID(n) BLE_UUID128_INIT(n, 0, 0, 0, 0, 0, 0, 0, 0x4b, 0x4e, 0x49, 0x54, 0x48, 0x47, 0x49, 0x4c)
-const ble_uuid128_t kServiceUuid = LIGHTINK_UUID(0x00);
-const ble_uuid128_t kStateUuid = LIGHTINK_UUID(0x01);   // Watch writes its values
-const ble_uuid128_t kPendingUuid = LIGHTINK_UUID(0x02); // Watch reads the app's changes
-const ble_uuid128_t kSchemaUuid = LIGHTINK_UUID(0x03);  // Watch writes the description
+constexpr ble_uuid128_t kServiceUuid = LIGHTINK_UUID(0x00);
+constexpr ble_uuid128_t kStateUuid = LIGHTINK_UUID(0x01);   // Watch writes its values
+constexpr ble_uuid128_t kPendingUuid = LIGHTINK_UUID(0x02); // Watch reads the app's changes
+constexpr ble_uuid128_t kSchemaUuid = LIGHTINK_UUID(0x03);  // Watch writes the description
 #undef LIGHTINK_UUID
 
 // Connecting takes another advertisement of the phone to be heard. Android advertises
@@ -111,11 +111,9 @@ void savePeer(const std::optional<BlePeer>& peer) {
         Storage::erase(kPeerKey);
 }
 
-uint32_t get32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+constexpr uint32_t get32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 void put16(std::vector<uint8_t>& v, uint16_t x) { v.push_back(x); v.push_back(x >> 8); }
 void put32(std::vector<uint8_t>& v, uint32_t x) { put16(v, x); put16(v, x >> 16); }
-
-} // namespace
 
 enum class Mode { Auto, Manual, Pair };
 
@@ -172,7 +170,7 @@ struct Session {
 #else
         CONFIG_BT_NIMBLE_PINNED_TO_CORE;
 #endif
-    void join() { xEventGroupWaitBits(mEvents, kEvDone, pdFALSE, pdTRUE, portMAX_DELAY); }
+    void join() const { xEventGroupWaitBits(mEvents, kEvDone, pdFALSE, pdTRUE, portMAX_DELAY); }
 
 private:
     int64_t mStartUs {esp_timer_get_time()};
@@ -370,7 +368,7 @@ private:
 
     bool findHandles() {
         mSvcStart = 0;
-        auto svcCb = [](uint16_t, const ble_gatt_error* err, const ble_gatt_svc* svc, void* arg) {
+        const auto svcCb = [](uint16_t, const ble_gatt_error* err, const ble_gatt_svc* svc, void* arg) {
             auto& s = *static_cast<Session*>(arg);
             if (err->status == 0 && svc && !s.mSvcStart) {
                 s.mSvcStart = svc->start_handle;
@@ -387,7 +385,7 @@ private:
             return true;
 
         mHandles = {.mService = mSvcStart};
-        auto chrCb = [](uint16_t, const ble_gatt_error* err, const ble_gatt_chr* chr, void* arg) {
+        const auto chrCb = [](uint16_t, const ble_gatt_error* err, const ble_gatt_chr* chr, void* arg) {
             auto& s = *static_cast<Session*>(arg);
             if (err->status == 0 && chr) {
                 if (ble_uuid_cmp(&chr->uuid.u, &kStateUuid.u) == 0)
@@ -407,7 +405,7 @@ private:
 
     bool read(uint16_t handle) {
         mRead.clear();
-        auto cb = [](uint16_t, const ble_gatt_error* err, ble_gatt_attr* attr, void* arg) {
+        const auto cb = [](uint16_t, const ble_gatt_error* err, ble_gatt_attr* attr, void* arg) {
             auto& s = *static_cast<Session*>(arg);
             if (err->status == 0 && attr) {
                 const auto len = OS_MBUF_PKTLEN(attr->om);
@@ -426,7 +424,7 @@ private:
     // writes aborted on a Galaxy (Android 17): its echo of the second prepared piece
     // didn't pass NimBLE's check
     bool write(uint16_t handle, const std::vector<uint8_t>& data) {
-        auto cb = [](uint16_t, const ble_gatt_error* err, ble_gatt_attr*, void* arg) {
+        const auto cb = [](uint16_t, const ble_gatt_error* err, ble_gatt_attr*, void* arg) {
             static_cast<Session*>(arg)->gattDone(err->status);
             return 0;
         };
@@ -554,7 +552,7 @@ private:
             mDeadlineUs = esp_timer_get_time() + kPairCodeUs;
 
         // 3. MTU exchange runs during the encryption
-        auto mtuCb = [](uint16_t, const ble_gatt_error* err, uint16_t mtu, void* arg) {
+        const auto mtuCb = [](uint16_t, const ble_gatt_error* err, uint16_t mtu, void* arg) {
             auto& s = *static_cast<Session*>(arg);
             if (err->status == 0)
                 s.mMtu = mtu;
@@ -643,17 +641,17 @@ private:
     // rail (it crashed at boot on the 1.9 V rail), which the BT lock holds anyway.
     // 0: keep the default
     static void cpuMhz(int mhz) {
-        esp_pm_config_t pm = {.max_freq_mhz = mhz, .min_freq_mhz = mhz, .light_sleep_enable = true};
+        const esp_pm_config_t pm = {.max_freq_mhz = mhz, .min_freq_mhz = mhz, .light_sleep_enable = true};
         esp_pm_configure(&pm);
     }
 
     BleResult run() {
-        Power::Lock power(Power::Flag::BT);
+        const Power::Lock power(Power::Flag::BT);
         if constexpr (kBoostMhz != 0) {
             esp_rom_delay_us(3000); // Rail ramp, 2.1 ms worst case (storage.cpp)
             cpuMhz(kBoostMhz);
         }
-        auto result = startStack() ? talk() : BleResult::Failed;
+        const auto result = startStack() ? talk() : BleResult::Failed;
         mTTalked = ms();
         if (mConn != BLE_HS_CONN_HANDLE_NONE) {
             ble_gap_terminate(mConn, BLE_ERR_REM_USER_CONN_TERM);
@@ -680,9 +678,7 @@ private:
     }
 };
 
-namespace {
-
-time_t interval(SyncEvery every) {
+constexpr time_t interval(SyncEvery every) {
     switch (every) {
     case _5min: return 5 * 60;
     case _15min: return 15 * 60;
@@ -694,7 +690,7 @@ time_t interval(SyncEvery every) {
 
 // What the phone should get from this session
 void prepare(Session& s) {
-    auto& ble = kSettings.mBle;
+    const auto& ble = kSettings.mBle;
     s.mPeer = ble.mPeer;
     s.mHandles = ble.mHandles;
     s.mValues = SettingsTable::values(SettingsTable::Scope::App);

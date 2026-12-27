@@ -34,10 +34,10 @@
 
 RTC_DATA_ATTR DeepSleepState kDSState;
 
-void RTC_IRAM_ATTR turnOffGpio() {
+static void RTC_IRAM_ATTR turnOffGpio() {
   using B = HW::Spi;
   using D = HW::Display;
-  for (auto& pin : std::array{D::Cs, D::Dc, D::Res, B::Mosi, B::Sck}) {
+  for (const auto pin : std::array{D::Cs, D::Dc, D::Res, B::Mosi, B::Sck}) {
     GPIO_DIS_OUTPUT(pin);
   }
   gpio_mode_input<HW::Display::Busy>();
@@ -63,11 +63,11 @@ FORCE_INLINE_ATTR void setBusyWakeup(bool enable) {
   }
 }
 
-void RTC_IRAM_ATTR advanceMinutes(uint32_t minus) {
+static void RTC_IRAM_ATTR advanceMinutes(uint32_t minus) {
   // Guess the amount to sleep until next one and advance counters
   kDSState.currentMinutes += kDSState.stepSize;
   kDSState.minutes -= kDSState.stepSize;
-  auto minutes = kDSState.stepSize + (kDSState.minutes < 0 ? kDSState.minutes : 0);
+  const auto minutes = kDSState.stepSize + (kDSState.minutes < 0 ? kDSState.minutes : 0);
   esp_wake_stub_set_wakeup_time(minutes * 60'000'000 - minus);
 }
 
@@ -86,7 +86,7 @@ alignas(4) static RTC_DATA_ATTR uint8_t kBatteryArea[kBatteryRect.size()];
 // Draws the text of DefaultWatchface ("%.1f%%") into kBatteryArea
 static void RTC_IRAM_ATTR __attribute__((noinline)) drawBattery(uint16_t percent) {
   // Columns of the default font: 0-9, '.', '%'
-  static const RTC_RODATA_ATTR uint8_t kFont[][5] = {
+  static constexpr RTC_RODATA_ATTR uint8_t kFont[][5] = {
     {0x3E, 0x51, 0x49, 0x45, 0x3E}, {0x00, 0x42, 0x7F, 0x40, 0x00}, {0x72, 0x49, 0x49, 0x49, 0x46},
     {0x21, 0x41, 0x49, 0x4D, 0x33}, {0x18, 0x14, 0x12, 0x7F, 0x10}, {0x27, 0x45, 0x45, 0x45, 0x39},
     {0x3C, 0x4A, 0x49, 0x49, 0x31}, {0x41, 0x21, 0x11, 0x09, 0x07}, {0x36, 0x49, 0x49, 0x49, 0x36},
@@ -129,7 +129,7 @@ void RTC_IRAM_ATTR wake_stub_deepsleep(void)
   mwdt_ll_write_protect_enable(&TIMERG0);
 
   // This sets up the delay to work properly
-  auto& busyWait = kDSState.busyWait[getSetDisplayMode()];
+  const auto& busyWait = kDSState.busyWait[getSetDisplayMode()];
 #if (HW_VERSION < 10)
   ets_update_cpu_frequency_rom(ets_get_detected_xtal_freq() / 1'000'000);
 #endif
@@ -164,7 +164,7 @@ void RTC_IRAM_ATTR wake_stub_deepsleep(void)
         busyWait.missedTimes = 0; // Reset it
       }
       busyWait.missedTimes = std::min(busyWait.missedTimes, uint8_t(16));
-      uint32_t reduceAmount = busyWait.kReduce << ++busyWait.missedTimes;
+      const uint32_t reduceAmount = busyWait.kReduce << ++busyWait.missedTimes;
       busyWait.currentWait -= std::min(busyWait.currentWait / 2, reduceAmount);
     }
 

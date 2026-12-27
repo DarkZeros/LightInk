@@ -45,7 +45,7 @@ bool Gps::read(uint32_t timeout) const {
   // The GPS drives this line, and on ESP32 it is an input-only pad with no pull-up to enable
   mSerial.enableRxInternalPull(false);
   mSerial.begin(HW::Gps::BaudRate, SERIAL_8N1, HW::Gps::Rx, -1/*, HW::Gps::Tx*/, false, timeout);
-  uint32_t maxWait = millis() + timeout;
+  const uint32_t maxWait = millis() + timeout;
 
   // If there is data in the receive buffer of the hardware serial
   // Discard all data until the $ sign
@@ -54,7 +54,7 @@ bool Gps::read(uint32_t timeout) const {
       return false;
     delay(1); // Feed the wdt
     // Read a packet
-    auto packet = mSerial.readStringUntil('*');
+    const auto packet = mSerial.readStringUntil('*');
     // ESP_LOGE("gps", "%s", packet.c_str());
     // Early exit
     if (packet.substring(2,5) != "RMC") 
@@ -64,7 +64,7 @@ bool Gps::read(uint32_t timeout) const {
     // Read CRC
     char crcBytes[2];
     mSerial.readBytes(crcBytes, 2);
-    uint8_t crc = 16 * (crcBytes[0] - (crcBytes[0] >= 'A' ? 'A'-10 : '0'))
+    const uint8_t crc = 16 * (crcBytes[0] - (crcBytes[0] >= 'A' ? 'A'-10 : '0'))
                       +(crcBytes[1] - (crcBytes[1] >= 'A' ? 'A'-10 : '0'));
     // Calculate CRC
     auto crc2 = 0;
@@ -100,7 +100,7 @@ bool Gps::read(uint32_t timeout) const {
       dt.Hour = std::stoi(fields[1].substr(0, 2));
       dt.Minute = std::stoi(fields[1].substr(2, 2));
       dt.Second = std::stoi(fields[1].substr(4, 2));
-      auto centiSeconds = std::stoi(fields[1].substr(7, 2));
+      const auto centiSeconds = std::stoi(fields[1].substr(7, 2));
       dt.Day = std::stoi(fields[9].substr(0, 2));
       dt.Month = std::stoi(fields[9].substr(2, 2));
       dt.Year = 30 + std::stoi(fields[9].substr(4, 2));

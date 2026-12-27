@@ -2,8 +2,8 @@
 
 #include <atomic>
 #include <functional>
+#include <initializer_list>
 #include <span>
-#include <vector>
 #include <inttypes.h>
 
 // Asks a long running job to end early. The job reads it only when it is awake anyway,
@@ -26,11 +26,16 @@ private:
     std::function<bool()> mCheck;
 };
 
+// A frequency for some time, 0 Hz is silence
+struct Note {
+    uint16_t mHz, mMs;
+};
+
 /* Helper class to handle extra peripherals that need active CPU control, buzz, speaker
  */
 struct Peripherals {
-    static void vibrator(const std::vector<int>&);
-    static void speaker(const std::vector<std::pair<int, int>>& pattern);
+    static void vibrator(std::initializer_list<uint16_t> pattern); // On, off, on, ... in ms
+    static void speaker(std::span<const Note> pattern);
 
     static void tetris(const Cancel& cancel);
 };

@@ -9,7 +9,7 @@ void Watchface::updateCache() {
     return; // Cache is valid!
   
   // Copies a drawn digit's area out of the buffer and clears it
-  auto grab = [&](const Rect& r, uint8_t* out) {
+  const auto grab = [&](const Rect& r, uint8_t* out) {
     for (auto y = 0; y < r.h; y++)
       memcpy(out + y * r.w / 8, mDisplay.buffer + r.x / 8 + (y + r.y) * mDisplay.WB_BITMAP, r.w / 8);
     mDisplay.fillScreen(0);
@@ -60,16 +60,16 @@ void Watchface::draw() {
   // Check & update the cache if needed
   updateCache();
 
-  auto& mNow = mCore.mNow;
+  const auto& mNow = mCore.mNow;
 
   auto& last = mSettings.mWatchface.mLastDraw;
   const auto needUpdateD = !last.mValid || last.mMinuteD != mNow.Minute / 10;
   const auto needUpdateU = !last.mValid || last.mMinuteU[0] != mNow.Minute % 10;
 
-  auto copyCache2Display = [&](auto&& ptr, const Rect& r) {
+  const auto copyCache2Display = [&](auto&& ptr, const Rect& r) {
     mDisplay.writeAlignedRectPacked(ptr, r);
   };
-  auto copyCache2Buffer = [&](auto&& ptr, const Rect& r) {
+  const auto copyCache2Buffer = [&](auto&& ptr, const Rect& r) {
     for (auto y=0; y<r.h; y++)
       memcpy(
         mDisplay.buffer + r.x / 8 + (r.y + y) * mDisplay.WB_BITMAP,
@@ -84,15 +84,15 @@ void Watchface::draw() {
   if (needUpdateD)
     cache.decimal(mNow.Minute / 10, decimal);
 
-  auto copyMinutesD = [&]() {
+  const auto copyMinutesD = [&]() {
     if (needUpdateD)
       copyCache2Display(decimal, cache.mDecimal);
   };
-  auto copyMinutesU = [&]() {
+  const auto copyMinutesU = [&]() {
     if (needUpdateU)
       copyCache2Display(cache.units(mNow.Minute % 10), cache.mUnits);
   };
-  auto copyMinutes2Buffer = [&]() {
+  const auto copyMinutes2Buffer = [&]() {
     copyCache2Buffer(decimal, cache.mDecimal);
     copyCache2Buffer(cache.units(mNow.Minute % 10), cache.mUnits);
   };
@@ -106,10 +106,10 @@ void Watchface::draw() {
 
   // DEBUG
   if (mSettings.mWatchface.mDebug) {
-    for (auto& c : composables)
+    for (const auto& c : composables)
       mDisplay.drawRect(c.x, c.y, c.w, c.h, 1);
-    auto ru = rectU();
-    auto rd = rectD();
+    const auto ru = rectU();
+    const auto rd = rectD();
     mDisplay.drawRect(ru.x, ru.y, ru.w, ru.h, 1);
     mDisplay.drawRect(rd.x, rd.y, rd.w, rd.h, 1);
   }

@@ -2,17 +2,14 @@
 #include "settings.h"
 #include "watchface_default.h"
 
-#include <Fonts/FreeMonoBold9pt7b.h>
 #include "fonts/DSEG7_Classic_Bold_53.h"
 #include "fonts/Seven_Segment10pt7b.h"
 #include "fonts/DSEG7_Classic_Regular_15.h"
-#include "fonts/DSEG7_Classic_Bold_25.h"
-#include "fonts/DSEG7_Classic_Regular_39.h"
-#include "icons.h"
 
 #include <sunset.h>
 
-double JulianDateFromUnixTime(uint64_t t){
+namespace {
+constexpr double JulianDateFromUnixTime(uint64_t t){
 	//Not valid for dates before Oct 15, 1582
 	return (t / 86'400.0) + 2440587.5;
 }
@@ -41,17 +38,18 @@ double getIlluminatedFractionOfMoon(uint64_t t){
     // ESP_LOGE("moon", "r %f, i %f k %f, t %lld, jd %f", r, i, k, t, jd);
     return k * 50;
 }
+} // namespace
 
 std::vector<Rect> DefaultWatchface::render() {
   std::vector<Rect> rects;
 
-  auto& config = mSettings.mWatchface.mConfig;
-  auto& mTime = mCore.mTime;
-  auto& mNow = mCore.mNow;
-  auto& mBattery = mCore.mBattery;
+  const auto& config = mSettings.mWatchface.mConfig;
+  const auto& mTime = mCore.mTime;
+  const auto& mNow = mCore.mNow;
+  const auto& mBattery = mCore.mBattery;
 
   auto& last = mSettings.mWatchface.mLastDraw;
-  const auto& redraw = !last.mValid;
+  const bool redraw = !last.mValid;
   struct Store {
     uint8_t mHour{};
     struct Date {
@@ -60,7 +58,7 @@ std::vector<Rect> DefaultWatchface::render() {
     } mDate;
   };
   Store& store = *reinterpret_cast<Store*>(last.mStore);
-  assert(sizeof(Store) < sizeof(last.mStore));
+  static_assert(sizeof(Store) < sizeof(last.mStore));
 
   // Minute separator
   if (redraw) {
@@ -84,8 +82,8 @@ std::vector<Rect> DefaultWatchface::render() {
     constexpr auto center = std::pair{50, 150};
     constexpr auto radius = 30;
 
-    bool color = mSettings.mConst.mDisplay.mInvert;
-    auto frac = getIlluminatedFractionOfMoon(mTime.getTimeval().tv_sec);
+    const bool color = mSettings.mConst.mDisplay.mInvert;
+    const auto frac = getIlluminatedFractionOfMoon(mTime.getTimeval().tv_sec);
     mDisplay.drawMoonFast(frac, center.first, center.second, radius, !color, color);
     // ESP_LOGE("frac", "%f", frac);
 
@@ -101,16 +99,16 @@ std::vector<Rect> DefaultWatchface::render() {
   if (config.mSun) { // FIXME: Always update? Rarely changes
     mDisplay.drawCircleHelper(145, 170, 35, 0b11, 1);
 
-    auto& location = mCore.mGps.mData.mLocation;
+    const auto& location = mCore.mGps.mData.mLocation;
     if (location)
     {
       SunSet sunset(location->mLat, location->mLon, mSettings.mConst.mTime.mMinutesWest / 60.0);
-      auto& elements = mTime.getElements();
+      const auto& elements = mTime.getElements();
       sunset.setCurrentDate(elements.Year + 1970, elements.Month, elements.Day);
-      uint16_t rise = sunset.calcSunrise() + 0.5; // For the rounding
-      uint16_t set = sunset.calcSunset() + 0.5; // For the rounding
+      const uint16_t rise = sunset.calcSunrise() + 0.5; // For the rounding
+      const uint16_t set = sunset.calcSunset() + 0.5; // For the rounding
       // Current % in the day
-      float perc = 1.f * ((elements.Hour * 60 + elements.Minute) - rise) / (set - rise);
+      const float perc = 1.f * ((elements.Hour * 60 + elements.Minute) - rise) / (set - rise);
       // ESP_LOGE("perc", "%f", perc);
 
       mDisplay.setFont(NULL);
@@ -138,11 +136,11 @@ std::vector<Rect> DefaultWatchface::render() {
     constexpr auto x = 17, y = 97;
     mDisplay.setCursor(x, y);
 
-    String dayOfWeek = dayShortStr(mNow.Wday);
+    const String dayOfWeek = dayShortStr(mNow.Wday);
     mDisplay.setCursor(x, y);
     mDisplay.println(dayOfWeek);
 
-    String month = monthShortStr(mNow.Month);
+    const String month = monthShortStr(mNow.Month);
     mDisplay.setCursor(x + 70, y);
     mDisplay.println(month);
 
@@ -169,7 +167,7 @@ std::vector<Rect> DefaultWatchface::render() {
   }
 
   // Lora!
-  if (auto& pck = mCore.mRadio.mPck) {
+  if (const auto& pck = mCore.mRadio.mPck) {
     // Draw a white box
     mDisplay.writeFillRect(20, 90, 160, 70, 0);
     mDisplay.drawRect(22, 91, 158, 68, 1);

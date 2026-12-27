@@ -82,12 +82,12 @@ namespace uSpi {
 
   void write(const void *data_in, uint32_t len) {
     Trace::spi(data_in, len);
-    uint32_t *data = (uint32_t *)data_in;
+    const uint32_t* data = (const uint32_t*)data_in;
 
     while (len) {
       // Up to 64 bytes each transfer, if we write more it would loop
-      auto c_len = (len > 64) ? 64 : len;
-      auto longs = (c_len + 3) >> 2;
+      const auto c_len = (len > 64) ? 64 : len;
+      const auto longs = (c_len + 3) >> 2;
 
       writeMosiByteLen(c_len);
 

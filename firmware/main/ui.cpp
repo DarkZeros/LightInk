@@ -25,7 +25,7 @@ void renderHeader(Display& mDisplay, const std::string& name, size_t size) {
 
     // Print the menu title on top, centered
     mDisplay.setTextColor(1, 0);
-    auto w = mDisplay.getTextRect(name.c_str()).w;
+    const auto w = mDisplay.getTextRect(name.c_str()).w;
     mDisplay.setCursor((mDisplay.WIDTH - w) / 2, mDisplay.getCursorY());
     mDisplay.println(name.c_str());
     // Underscore the title then leave a gap
@@ -37,7 +37,7 @@ void renderPopup(Display& mDisplay, const char* msg) {
     // Split in lines ('\n'), each one centered inside a framed box
     std::vector<std::string_view> lines;
     for (std::string_view rest{msg}; !rest.empty();) {
-        auto end = rest.find('\n');
+        const auto end = rest.find('\n');
         lines.push_back(rest.substr(0, end));
         rest = end == rest.npos ? std::string_view{} : rest.substr(end + 1);
     }
@@ -56,8 +56,8 @@ void renderPopup(Display& mDisplay, const char* msg) {
 
     mDisplay.setTextColor(1, 0);
     for (auto i = 0; i < lines.size(); i++) {
-        std::string line{lines[i]};
-        auto w = mDisplay.getTextRect(line.c_str()).w;
+        const std::string line{lines[i]};
+        const auto w = mDisplay.getTextRect(line.c_str()).w;
         mDisplay.setCursor((mDisplay.WIDTH - w) / 2, boxY + kPad + i * kLineH);
         mDisplay.print(line.c_str());
     }
@@ -66,7 +66,7 @@ void renderPopup(Display& mDisplay, const char* msg) {
 
 namespace {
     std::string nameOf(const Any& item) {
-        return std::visit([](auto& e) -> std::string {
+        return std::visit([](const auto& e) -> std::string {
             if constexpr (has_name<decltype(e)>::value)
                 return e.name();
             return "NO_NAME";
@@ -74,14 +74,14 @@ namespace {
     }
     // The actual element behind the wrappers (Indent, Optional)
     const Any& refOf(const Any& item) {
-        return std::visit([&](auto& e) -> const Any& {
+        return std::visit([&](const auto& e) -> const Any& {
             if constexpr (has_ref<decltype(e)>::value)
                 return e.ref();
             return item;
         }, item);
     }
     bool visible(const Any& item) {
-        return std::visit([](auto& e) -> bool {
+        return std::visit([](const auto& e) -> bool {
             if constexpr (has_visible<decltype(e)>::value)
                 return e.visible();
             return true;
@@ -100,9 +100,9 @@ void Sub::button_menu() const {
         return;
 
     // Resolve the ref before sending the button
-    auto& item = refOf(items[index()]);
+    const auto& item = refOf(items[index()]);
 
-    std::visit([&](auto& e) {
+    std::visit([&](const auto& e) {
         bool captureInput = false;
         if constexpr (has_capture_input<decltype(e)>::value)
             captureInput = e.capture_input();
@@ -155,7 +155,7 @@ const Any& Optional::ref() const { return refOf(mSub[0]); }
 void Menu::render(Display& mDisplay) const {
     renderHeader(mDisplay, baseName);
     
-    auto ind = index();
+    const auto ind = index();
     for(auto i = 0; i < items.size(); i++) {
         if (!visible(items[i]))
             continue;
@@ -180,8 +180,16 @@ void Number::render(Display& mDisplay) const {
 }
 
 namespace {
-    std::array<std::tuple<bool, const char *, const char *, int, int, int, int, int, const char *>, 6> kDateTime = {{
-        // center, pre, mid, ind, add, first, last, sub, end
+    struct DateField {
+        bool center;
+        const char *pre, *mid;
+        uint8_t ind; // In tmElements_t
+        uint16_t add;
+        uint8_t first, last;
+        int8_t sub; // The field that goes down when this one underflows
+        const char *end;
+    };
+    constexpr std::array<DateField, 6> kDateTime = {{
         {true, " ", "%02d", 2, 0, 0, 23, 3, ""},
         {false, ":", "%02d", 1, 0, 0, 59, 0, ""},
         {false, ":", "%02d", 0, 0, 0, 59, 1, "\n\n\n"},
@@ -196,20 +204,19 @@ void DateTime::button_menu() const{
 }
 void DateTime::button_updown(int v) const{
     // Take current selected item up/down
-    auto selected = curIndex(kDateTime.size());
+    const auto selected = curIndex(kDateTime.size());
     auto cur = mTime.getElements();
-    auto curCast = reinterpret_cast<uint8_t *>(&cur);
+    const auto curCast = reinterpret_cast<uint8_t *>(&cur);
 
     // In order to allow recursive entry, make a lambda
-    std::function<void(size_t, int)> updateEntry = [&](size_t index, int add) -> void {
-        uint8_t& val = curCast[std::get<3>(kDateTime[index])];
-        auto first = std::get<5>(kDateTime[index]);
-        if (val == first && add == -1) {
-            val = std::get<6>(kDateTime[index]); // Set to last
+    const std::function<void(size_t, int)> updateEntry = [&](size_t index, int add) -> void {
+        const auto& field = kDateTime[index];
+        uint8_t& val = curCast[field.ind];
+        if (val == field.first && add == -1) {
+            val = field.last;
             // When it underflows, will we remove 1 from prev
-            int sub = std::get<7>(kDateTime[index]);
-            if (sub != -1) {
-                updateEntry(sub, -1);
+            if (field.sub != -1) {
+                updateEntry(field.sub, -1);
             }
         } else {
             // If the val overflows, it naturally converts to proper date
@@ -227,25 +234,25 @@ void DateTime::render(Display& mDisplay) const {
     mDisplay.println();
 
     // Fixed width size
-    auto w = mDisplay.getTextRect("00/00/0000").w;
+    const auto w = mDisplay.getTextRect("00/00/0000").w;
 
-    auto selected = curIndex(kDateTime.size());
-    auto time = mTime.getElements();
-    auto timeCast = reinterpret_cast<uint8_t*>(&time);
+    const auto selected = curIndex(kDateTime.size());
+    const auto& time = mTime.getElements();
+    const auto timeCast = reinterpret_cast<const uint8_t*>(&time);
 
     mDisplay.print("\n");
 
     for (auto i=0; i<kDateTime.size(); i++) {
-        auto& [center, pre, mid, ind, add, _first, _last, _sub, end] = kDateTime[i];
+        const auto& [center, pre, mid, ind, add, _first, _last, _sub, end] = kDateTime[i];
         if (center)
             mDisplay.setCursor((mDisplay.WIDTH - w) / 2, mDisplay.getCursorY());
         mDisplay.print(pre);
         char text[6];
         snprintf(text, sizeof(text), mid, timeCast[ind] + add);
-        auto textSize = strlen(text);
+        const auto textSize = strlen(text);
         if (i == selected) {
             // Draw /\ and \/
-            auto x = mDisplay.getCursorX(), y = mDisplay.getCursorY();
+            const auto x = mDisplay.getCursorX(), y = mDisplay.getCursorY();
             mDisplay.setCursor(x, y - 2 * 8);
             if (textSize == 4)
                 mDisplay.print(" ");
@@ -263,8 +270,8 @@ void DateTime::render(Display& mDisplay) const {
     }
 
     // Day of the week
-    auto weekday = dayStr(timeCast[3]);
-    auto w_dayofWeek = mDisplay.getTextRect(weekday).w;
+    const auto weekday = dayStr(timeCast[3]);
+    const auto w_dayofWeek = mDisplay.getTextRect(weekday).w;
     mDisplay.setCursor((mDisplay.WIDTH - w_dayofWeek) / 2, mDisplay.getCursorY());
     mDisplay.printf(weekday);
 }
@@ -345,12 +352,12 @@ void AlarmEdit::button_updown(int v) const {
     const auto field = fields[curIndex(fields.size())];
 
     // A date that passed is moved to today
-    auto refreshDate = [&] {
+    const auto refreshDate = [&] {
         const auto& t = mTime.getElements();
         if (std::tie(a.mYear, a.mMonth, a.mDay) < std::tie(t.Year, t.Month, t.Day))
             std::tie(a.mYear, a.mMonth, a.mDay) = std::tie(t.Year, t.Month, t.Day);
     };
-    auto lastDay = [&] {
+    const auto lastDay = [&] {
         namespace ch = std::chrono;
         const auto date = ch::year{1970 + a.mYear} / ch::month{a.mMonth} / ch::last;
         return int(static_cast<unsigned>(date.day()));
@@ -399,7 +406,7 @@ void AlarmEdit::render(Display& mDisplay) const {
     const auto& a = mAlarm;
     const auto fields = fieldsOf(a);
     const auto selected = fields[curIndex(fields.size())];
-    auto put = [&](Field field, const std::string& text) {
+    const auto put = [&](Field field, const std::string& text) {
         if (field == selected)
             mDisplay.setTextColor(0, 1);
         mDisplay.print(text.c_str());

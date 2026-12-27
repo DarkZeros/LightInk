@@ -39,7 +39,7 @@ public:
     // the job has ended, true if it was cancelled
     bool runCancellable(std::string_view msg, std::function<void(const Cancel&)> job,
                         int buttons = Touch::BACK);
-    const UI::Any& findUi();
+    const UI::Any& findUi() const;
     UI::Any generateMenus();
     void regenerateMenus() { mUi.emplace(generateMenus()); };
     void setNextUpdate(uint32_t seconds); // The soonest one counts, any task can call it
@@ -51,7 +51,7 @@ public:
     // Bluetooth menu flows, blocking, BACK cancels
     void pairPhone();
     void syncPhone();
-    Ble::Watch bleWatch();
+    Ble::Watch bleWatch() const;
 
     Time mTime;
     Battery mBattery;

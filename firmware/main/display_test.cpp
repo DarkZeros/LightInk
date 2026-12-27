@@ -27,7 +27,7 @@
 #include "watchdog.h"
 
 // Wake cause after the trace script is applied (core.cpp)
-extern esp_sleep_wakeup_cause_t wakeup_reason;
+extern const esp_sleep_wakeup_cause_t wakeup_reason;
 
 // All coordinates in "view" space are what the user sees (GFX rotation applied),
 // "RAM" space is the controller RAM (x in pixels, always byte aligned here).
@@ -492,7 +492,7 @@ namespace {
   void tSleepCurrent(int) {
     prepare(Layout().box(A, "fr0 bk1"));
     fill(0x24, ram(A), kBlack);
-    for (uint8_t mode : {0x01, 0x03}) {
+    for (const uint8_t mode : {0x01, 0x03}) {
       ESP_LOGE(TAG, "  deep sleep mode 0x%02X for 20 s: measure now", mode);
       cmd(0x10, {mode});
       delay(20'000);
@@ -664,12 +664,12 @@ namespace {
     const int repeats = param & 0xFF;
     const bool custom = param & 0x100;
     prepare(Layout().box(A, "wBB").box(B, "kWW").box(C, "kBB").box(D, "wWW"));
-    for (uint8_t r : {0x24, 0x26}) {
+    for (const uint8_t r : {0x24, 0x26}) {
       fill(r, ram(B), kBlack);
       fill(r, ram(C), kBlack);
     }
     refresh(0xD4, false, "glass B, C black");
-    for (uint8_t r : {0x24, 0x26}) {
+    for (const uint8_t r : {0x24, 0x26}) {
       fill(r, ram(A), kBlack);
       fill(r, ram(B), kWhite);
     }
@@ -757,7 +757,7 @@ namespace {
     const int toggles = param & 0xFF;
     const bool band = param & 0x100, custom = param & 0x200;
     prepare(Layout().box(A, "blk").box(B, "wht").box(C, "blk").box(D, "wht").box(E, "blk").box(F, "wht"));
-    for (int box : {A, C, E}) {
+    for (const int box : {A, C, E}) {
       fill(0x24, ram(box), kBlack);
       fill(0x26, ram(box), kBlack);
     }
@@ -939,7 +939,7 @@ namespace {
     for (int i = 0; i < t.n; i++) {
       const auto& s = t.steps[i];
       ESP_LOGE(TAG, "--- step %02d: %s (expect %c)", i + 1, s.what, s.expect);
-      for (auto op : s.ops)
+      for (const auto op : s.ops)
         parOp(op);
       drawParPicture(t, i, 'F');
       writeCanvasInv(0x24, inv);
@@ -982,18 +982,18 @@ namespace {
   void tFullLeaves(int param) {
     constexpr int n = 5;
     prepare(Layout().noSwitch());
-    auto fullFB = [&](int step, const char* what) {
+    const auto fullFB = [&](int step, const char* what) {
       drawBig(step, n, what, 'F', "front buffer (0x24)");
       writeCanvas(0x24);
       drawBig(step, n, what, 'B', "back buffer (0x26)");
       writeCanvas(0x26);
       refresh(0xD4, false, "full");
     };
-    auto newFrame = [&](int step, const char* what) {
+    const auto newFrame = [&](int step, const char* what) {
       drawBig(step, n, what, 'N', "new frame, front only");
       writeCanvas(0x24);
     };
-    auto hold = [&] {
+    const auto hold = [&] {
       if (param)
         refresh(0x03, false, "analog off");
       delay(5000);
@@ -1028,7 +1028,7 @@ namespace {
     prepare(Layout().box(A, "flips"));
     const auto a = ram(A);
     bool black = false;
-    auto flip = [&] { black = !black; fill(0x24, a, black ? kBlack : kWhite); };
+    const auto flip = [&] { black = !black; fill(0x24, a, black ? kBlack : kWhite); };
     flip(); refresh(0xD4, false, "full OTP");
     flip(); refresh(0xDC, false, "partial OTP");
     flip(); refresh(0xF7, false, "full +temp +off");
@@ -1317,7 +1317,7 @@ void DisplayTest::runImpl() {
 
   {
     // Display bring-up, same pins/sequence as Display::Display()
-    Spi spi;
+    const Spi spi;
     uSpi::init(false);
     pinMode(HW::Display::Cs, OUTPUT);
     pinMode(HW::Display::Dc, OUTPUT);
@@ -1329,7 +1329,7 @@ void DisplayTest::runImpl() {
       rtc_gpio_hold_dis((gpio_num_t)HW::Display::Res);
     digitalWrite(HW::Display::Res, HIGH);
 
-    auto power = Power::Lock(Power::Flag::Display);
+    const auto power = Power::Lock(Power::Flag::Display);
     GFXcanvas1 canvas(kW, kH);
     sCanvas = &canvas;
 

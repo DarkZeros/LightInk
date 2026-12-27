@@ -39,7 +39,7 @@ constexpr uint16_t kBootSyncMinBattery = 200; // In 0.1%
 // esp_sleep_get_wakeup_cause() this replaces, for the sources we arm
 static esp_sleep_wakeup_cause_t wakeupCause() {
     const auto causes = esp_sleep_get_wakeup_causes();
-    for (auto cause : {ESP_SLEEP_WAKEUP_TIMER, ESP_SLEEP_WAKEUP_EXT1, ESP_SLEEP_WAKEUP_TOUCHPAD}) {
+    for (const auto cause : {ESP_SLEEP_WAKEUP_TIMER, ESP_SLEEP_WAKEUP_EXT1, ESP_SLEEP_WAKEUP_TOUCHPAD}) {
         if (causes & BIT(cause))
             return cause;
     }
@@ -101,7 +101,7 @@ static void showResetCause() {
     kSettings.mUi.popup(msg);
 }
 
-auto wakeup_reason = Trace::wakeCause(wakeupCause());
+extern const esp_sleep_wakeup_cause_t wakeup_reason = Trace::wakeCause(wakeupCause());
 
 Core::Core()
 : mTime{kSettings.mTime}
@@ -127,7 +127,7 @@ Core::Core()
 
     // We can´t select the Power value, just cycle trough it once to set it off
     {
-        auto _ = Power::Lock(Power::Flag::Display);
+        const auto _ = Power::Lock(Power::Flag::Display);
         Light::off();
     }
     
@@ -166,7 +166,7 @@ Core::Core()
     if (HW::kHasGps && mGps.isOn() && !mGps.mData.mLocation) {
         mTasks.emplace_back(std::async(std::launch::async, [&]{
             mGps.read();
-            if (auto datetime = mGps.mData.mDateTime) {
+            if (const auto& datetime = mGps.mData.mDateTime) {
                 mTime.setTime(datetime->mElements, true);
                 // Roughtly adjust the centiseconds
                 mTime.adjustTime(timeval{.tv_sec=0, .tv_usec=datetime->mCentiSeconds * 10'000});
@@ -237,7 +237,7 @@ Core::Core()
         }
         if (kSettings.mHourly.mVib) {
             mTasks.emplace_back(std::async(std::launch::async, []{
-                Peripherals::vibrator(std::vector<int>{50,75,50});
+                Peripherals::vibrator({50, 75, 50});
             }));
         }
     }
@@ -247,7 +247,7 @@ Core::Core()
     // Auto sync under an hour needs full wakes of its own, the wake stub doesn't sync.
     // Not at night or on a low battery, where the sync wouldn't run anyway
     if (mBattery.mCurPercent >= kBleMinBattery && !(kSettings.mPower.mNight && mNow.Hour < 7)) {
-        if (auto in = Ble::nextSyncIn(now))
+        if (const auto in = Ble::nextSyncIn(now))
             setNextUpdate(*in);
     }
 
@@ -264,13 +264,13 @@ Core::Core()
     mTime.readTime();
 
     // An alarm that came due during this wake rings in the next one, right away
-    for (auto& alarm : kSettings.mAlarms) {
-        if (auto at = alarm.next(kSettings.mAlarmsChecked, mTime.getMinutesWest()))
+    for (const auto& alarm : kSettings.mAlarms) {
+        if (const auto at = alarm.next(kSettings.mAlarmsChecked, mTime.getMinutesWest()))
             setNextUpdate(std::max<time_t>(time_t(*at) * 60 - mTime.getTimeval().tv_sec, 1));
     }
 
     // Calculate stepsize based on battery level or on battery save mode
-    auto stepSize = [&] {
+    const auto stepSize = [&] {
         if (kSettings.mPower.mNight && mNow.Hour < 7)
             return 5;
         if (!kSettings.mPower.mAuto)
@@ -296,7 +296,7 @@ Core::Core()
         ESP_LOGE("Early Wake", "minute %d seconds %d", nextFullWake, secondsWait);
     }
     auto firstMinutesSleep = stepSize - mNow.Minute % stepSize;
-    auto nextPartialWake = firstMinutesSleep + mNow.Minute;
+    const auto nextPartialWake = firstMinutesSleep + mNow.Minute;
     // In case the step overflows, we need to chop it, and wake up earlier
     // kDSState.minutes will be exactly 0 after this trim
     if (nextPartialWake > nextFullWake)
@@ -334,7 +334,7 @@ Core::Core()
                     ? BIT(rtc_io_number_get((gpio_num_t)HW::Lora::Dio1)) : 0;
             }
         }
-        auto nextMinute = secondsWait * 1'000'000 - mTime.getTimeval().tv_usec;
+        const auto nextMinute = secondsWait * 1'000'000 - mTime.getTimeval().tv_usec;
         esp_sleep_enable_timer_wakeup(nextMinute + (firstMinutesSleep - 1) * 60'000'000);
     } else {
         // Disable the wake stub and count a fix time, or up to an earlier update
@@ -363,7 +363,7 @@ Core::Core()
 void Core::draw() {
     mDisplay.wake();
 
-    auto& disp = kSettings.mDisplay;
+    const auto& disp = kSettings.mDisplay;
     mDisplay.setFlip(disp.mFlip);
     mDisplay.setDarkBorder(disp.mDarkBorder ^ disp.mInvert);
     mDisplay.setInverted(!disp.mInvert);
@@ -398,7 +398,7 @@ void Core::draw() {
     } else {
         mDisplay.setRefreshMode(kSettings.mDisplay.mMenuLut);
         mDisplay.setCursor(0, 0);
-        std::visit([&](auto& e){
+        std::visit([&](const auto& e){
             if constexpr (has_render<decltype(e), Display&>::value) {
                 e.render(mDisplay);
             } else {
@@ -411,7 +411,7 @@ void Core::draw() {
     }
 
     if (full) {
-        if (auto& popup = kSettings.mUi.mPopup)
+        if (const auto& popup = kSettings.mUi.mPopup)
             UI::renderPopup(mDisplay, popup->data());
         mDisplay.writeAllAndRefresh();
         // The watchface's next partial needs this frame in the front buffer too: after a
@@ -435,7 +435,7 @@ bool Core::runCancellable(std::string_view msg, std::function<void(const Cancel&
     // No polling loop here: waking every 50 ms costs power and each light sleep exit
     // and entry glitches a playing tone. The touch status latches, so the job's own
     // reads of cancel find a BACK press made while it slept
-    Cancel cancel{[this, buttons]{ return (mTouch.poll() & buttons) != 0; }};
+    const Cancel cancel{[this, buttons]{ return (mTouch.poll() & buttons) != 0; }};
     auto task = std::async(std::launch::async, [&]{ job(cancel); });
     progress(msg);
     task.get();
@@ -480,20 +480,20 @@ void Core::ringAlarms() {
     }
 }
 
-const UI::Any& Core::findUi() {
+const UI::Any& Core::findUi() const {
     // Find current UI element in view by recursively finding deeper elements
     const UI::Any* item = &*mUi;
     for (auto i=0; i < kSettings.mUi.mDepth; i++) {
-        auto& index = kSettings.mUi.mState[i];
+        const auto index = kSettings.mUi.mState[i];
         const UI::Any* nextItem = nullptr;
-        std::visit([&](auto& e) {
+        std::visit([&](const auto& e) {
             if constexpr (has_sub<decltype(e), uint8_t>::value) {
                 nextItem = e.sub(index);
             }
         }, *item);
         if (nextItem == nullptr)
             break;
-        std::visit([&](auto& e) {
+        std::visit([&](const auto& e) {
             if constexpr (has_ref<decltype(e)>::value) {
                 nextItem = &e.ref();
             }
@@ -506,14 +506,14 @@ const UI::Any& Core::findUi() {
 void Core::handleTouch() {
     if (kSettings.mTouch.mHaptic)
         mTasks.emplace_back(std::async(std::launch::async, []{
-            Peripherals::vibrator(std::vector<int>{25});
+            Peripherals::vibrator({25});
     }));
 
     // Clear WatchDog since we received a valid touch
     kSettings.mTouchWatchDog = false;
 
     // Convert to what button was it
-    Touch::Btn btn = Trace::touch(mTouch.readAndClear());
+    const Touch::Btn btn = Trace::touch(mTouch.readAndClear());
     ESP_LOGE("parsed", "%d, %s", btn, std::string(magic_enum::enum_name(btn)).c_str());
 
     auto& ui = kSettings.mUi;
@@ -542,7 +542,7 @@ void Core::handleTouch() {
     }
 
     // Button press on the UI is sent to the current selected item
-    auto& item = findUi();
+    const auto& item = findUi();
 
     // Send the touch event to the UI element to handle it, or fallback
     std::visit([&]<typename E>(const E& e) {
@@ -589,9 +589,9 @@ void Core::setNextUpdate(uint32_t seconds)
 // The network that answered last time is tried first: a missing entry before it costs
 // its whole timeout with the radio on (2.1 s, ~176 mC of every sync, measured
 // 2026-11-17 with the first entry out of range)
-RTC_DATA_ATTR static int8_t sLastWifi = -1;
+static RTC_DATA_ATTR int8_t sLastWifi = -1;
 
-bool connectWifi(uint32_t timeoutMs = 2000)
+static bool connectWifi(uint32_t timeoutMs = 2000)
 {
     constexpr uint32_t kAddressMs = 3000; // DHCP after joining, ~1 s seen
     WiFi.mode(WIFI_STA);
@@ -600,12 +600,12 @@ bool connectWifi(uint32_t timeoutMs = 2000)
     const int first = sLastWifi >= 0 && sLastWifi < count ? sLastWifi : 0;
     for (int i = 0; i < count; i++) {
         const int index = (first + i) % count;
-        auto& net = kWifiNetworks[index];
+        const auto& net = kWifiNetworks[index];
         ESP_LOGI("WiFi", "Connecting to %s", net.mSsid);
         WiFi.begin(net.mSsid, net.mPswd);
         // timeoutMs to find and join the network, then more for the address: joined at
         // 1.4 s and still without one at 2 s, every network failed (seen 2026-11-19)
-        uint32_t start = millis();
+        const uint32_t start = millis();
         while (WiFi.status() != WL_CONNECTED
                && millis() - start < timeoutMs + (WiFi.STA.connected() ? kAddressMs : 0)) {
             Watchdog::feed();
@@ -635,7 +635,7 @@ extern "C" void sntp_sync_time(struct timeval* tv)
     Trace::ntpSynced();
 }
 
-bool syncTime(Time& time, uint32_t timeoutMs = 5000)
+static bool syncTime(Time& time, uint32_t timeoutMs = 5000)
 {
     sntpSynced = false;
     sntpTime = &time;
@@ -644,7 +644,7 @@ bool syncTime(Time& time, uint32_t timeoutMs = 5000)
     esp_sntp_setservername(0, "pool.ntp.org");
     esp_sntp_init();
 
-    uint32_t start = millis();
+    const uint32_t start = millis();
 
     while (!sntpSynced && (millis() - start < timeoutMs)) {
         Watchdog::feed();
@@ -662,7 +662,7 @@ bool syncTime(Time& time, uint32_t timeoutMs = 5000)
 // Every wait is bounded and only a complete reply changes anything: on most cold boots
 // the body never came, getString() waited 121 s with WiFi on (3.35 C, ~0.93 mAh,
 // measured 2026-11-17) and the empty parse set the timezone to UTC+0
-bool fetchLocationTz(int16_t& minutesWest, std::optional<Gps::Data::Location>& loc)
+static bool fetchLocationTz(int16_t& minutesWest, std::optional<Gps::Data::Location>& loc)
 {
     constexpr uint32_t kTimeoutMs = 3000;
     HTTPClient http;
@@ -673,7 +673,7 @@ bool fetchLocationTz(int16_t& minutesWest, std::optional<Gps::Data::Location>& l
     // One call without a feed, longer than a wake's limit at worst: DNS (7 s per server),
     // connect and headers
     Watchdog::start(30'000);
-    int code = http.GET();
+    const int code = http.GET();
     Watchdog::start();
     if (code != 200) {
         ESP_LOGE("Geo", "HTTP %d", code);
@@ -683,7 +683,7 @@ bool fetchLocationTz(int16_t& minutesWest, std::optional<Gps::Data::Location>& l
 
     // The reply is ~40 bytes: read it with our own deadline, not the stream's
     const int size = http.getSize(); // -1 without Content-Length
-    auto* stream = http.getStreamPtr();
+    auto* const stream = http.getStreamPtr();
     std::string body;
     for (const uint32_t end = millis() + kTimeoutMs; millis() < end && body.size() < 512;) {
         while (stream && stream->available() && body.size() < 512)
@@ -718,7 +718,7 @@ bool Core::NTPSync()
     // Refresh before the radio is on, it is the expensive part
     progress("WiFi\nConnecting...");
 
-    auto powerLock = Power::Lock(Power::Flag::Wifi);
+    const auto powerLock = Power::Lock(Power::Flag::Wifi);
     initArduino();
     // Turn the radio off on every exit path, before powerLock drops to low voltage
     struct WifiOff { ~WifiOff() { WiFi.disconnect(true); WiFi.mode(WIFI_OFF); } } wifiOff;

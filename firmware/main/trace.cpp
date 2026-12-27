@@ -189,11 +189,11 @@ namespace {
       memcpy(p + 2, e.ssid, n);
       emitWifi(kWifiConnected, p, 2 + n);
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-      auto& e = *static_cast<wifi_event_sta_disconnected_t*>(data);
+      const auto& e = *static_cast<wifi_event_sta_disconnected_t*>(data);
       const uint8_t p[2] = {e.reason, uint8_t(e.rssi)};
       emitWifi(kWifiDisconnected, p, sizeof(p));
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
-      auto& e = *static_cast<ip_event_got_ip_t*>(data);
+      const auto& e = *static_cast<ip_event_got_ip_t*>(data);
       uint8_t p[4];
       putU32(p, e.ip_info.ip.addr); // Network order in memory = a.b.c.d
       emitWifi(kWifiGotIp, p, sizeof(p));

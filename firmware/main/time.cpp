@@ -26,7 +26,7 @@ void Time::adjustTime(const timeval& time) {
 }
 
 void Time::adjustTime(const int32_t& seconds) {
-    struct timeval time{seconds, 0};
+    const struct timeval time{seconds, 0};
     // ESP_LOGE("adjust", "%ld", seconds);
     adjustTime(time);
 }
@@ -52,7 +52,7 @@ void Time::setTime(const timeval tm) {
     readTime();
 }
 
-void Time::calSet() {
+void Time::calSet() const {
     esp_clk_slowclk_cal_set(mSettings.mCalibration);
 }
 void Time::calUpdate() {
@@ -62,9 +62,9 @@ void Time::calUpdate() {
     }
     auto& sync = *mSettings.mSync;
     auto& time = sync.mTime;
-    double elapsed = (mTv.tv_sec - time.tv_sec) + (mTv.tv_usec - time.tv_usec) * 0.000'001;
+    const double elapsed = (mTv.tv_sec - time.tv_sec) + (mTv.tv_usec - time.tv_usec) * 0.000'001;
     double drift = sync.mDrift.tv_sec + sync.mDrift.tv_usec * 0.000'001;
-    uint32_t cal = 1.0 * mSettings.mCalibration * elapsed / (elapsed - drift);
+    const uint32_t cal = 1.0 * mSettings.mCalibration * elapsed / (elapsed - drift);
 
     // ESP_LOGE("cal", "drift %f elapsed %f, cal %lu", drift, elapsed, cal);
     // Update drift, time and calibration

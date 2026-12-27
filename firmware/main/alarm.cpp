@@ -100,7 +100,7 @@ void Alarm::ring(const Cancel& cancel) const {
     if (mVib) {
         vibration = std::async(std::launch::async, [&]{
             while (!stop) {
-                Peripherals::vibrator(std::vector<int>{200, 150, 200});
+                Peripherals::vibrator({200, 150, 200});
                 delay(650);
             }
         });

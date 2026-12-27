@@ -1,5 +1,6 @@
 #include "display.h"
 
+namespace {
 // My version of calculate ellipse endpoints faster, but unstable!
 template<typename T = uint16_t>
 std::vector<std::pair<T, T>> calcEllipse_(int x, int y, uint8_t width, uint8_t height)
@@ -36,8 +37,8 @@ std::vector<std::pair<T, T>> calcEllipse(int16_t x0, int16_t y0, int16_t rw, int
 {
   // Bresenham's ellipse algorithm
   int16_t x = 0, y = rh;
-  int32_t rw2 = rw * rw, rh2 = rh * rh;
-  int32_t twoRw2 = 2 * rw2, twoRh2 = 2 * rh2;
+  const int32_t rw2 = rw * rw, rh2 = rh * rh;
+  const int32_t twoRw2 = 2 * rw2, twoRh2 = 2 * rh2;
 
   int32_t decision = rh2 - (rw2 * rh) + (rw2 / 4);
 
@@ -72,11 +73,12 @@ std::vector<std::pair<T, T>> calcEllipse(int16_t x0, int16_t y0, int16_t rw, int
   }
   return lines;
 }
+} // namespace
 
 // Unused
 void Display::fillCalcEllipse(int x, int y, uint8_t width, uint8_t height, uint16_t on)
 {
-  for (auto& [y1, x1] : calcEllipse(x, y, width, height)) {
+  for (const auto& [y1, x1] : calcEllipse(x, y, width, height)) {
       drawLine(x + x1, y - y1, x - x1, y - y1, on);
       drawLine(x + x1, y + y1, x - x1, y + y1, on);
   }
@@ -85,12 +87,12 @@ void Display::fillCalcEllipse(int x, int y, uint8_t width, uint8_t height, uint1
 // Unused
 void Display::fillEllipseDifference(int x, int y, uint8_t width1, uint8_t width2, uint8_t height, bool big, uint16_t color)
 {
-  auto elipse1 = calcEllipse(x, y, width1, height);
-  auto elipse2 = calcEllipse(x, y, width2, height);
+  const auto elipse1 = calcEllipse(x, y, width1, height);
+  const auto elipse2 = calcEllipse(x, y, width2, height);
 
   for (auto i = 0; i < elipse1.size(); i++) {
-    auto& [y11, x11] = elipse1[i];
-    auto& [y12, x12] = elipse2[i];
+    const auto& [y11, x11] = elipse1[i];
+    const auto& [y12, x12] = elipse2[i];
     // ESP_LOGE("", "%d %d %d %d", y11, y12, x11, x12);
     if (big) {
       drawLine(x - x11, y - y11, x + x12, y - y11, color);
@@ -107,11 +109,11 @@ void Display::fillEllipseDifference(int x, int y, uint8_t width1, uint8_t width2
 // Takes around 220-280us vs 430us the original one!
 void Display::drawMoonFast(float p, int x, int y, uint8_t r, uint16_t on, uint16_t off)
 {
-  bool color = p <= 50 ? on : off;
+  const bool color = p <= 50 ? on : off;
   auto w = p < 50 ? p : p - 50;
-  bool left = w >= 25;
+  const bool left = w >= 25;
   w = w < 25 ? 25 - w : w - 25;
-  int er = r * w / 25;
+  const int er = r * w / 25;
  
   if (er == 0) {
     // This happens whe the elipse is 0, just half circle!
@@ -120,8 +122,8 @@ void Display::drawMoonFast(float p, int x, int y, uint8_t r, uint16_t on, uint16
     return;
   }
 
-  auto inner = calcEllipse<uint8_t>(x, y, er, r);
-  auto outter = calcEllipse<uint8_t>(x, y, r, r);
+  const auto inner = calcEllipse<uint8_t>(x, y, er, r);
+  const auto outter = calcEllipse<uint8_t>(x, y, r, r);
   
   if (outter.size() != inner.size()) {
     ESP_LOGE("drawMoonFast", "outter %d != inner %d", outter.size(), inner.size());
@@ -130,11 +132,11 @@ void Display::drawMoonFast(float p, int x, int y, uint8_t r, uint16_t on, uint16
   }
 
   for (auto i = 0; i < outter.size(); i++) {
-    auto& [y11, x11] = outter[i];
-    auto& [y12, x12] = inner[i];
-    auto mid = left ? -x12 : x12;
-    auto w1 = mid - 1 + x11;
-    auto w2 = x11 - mid;
+    const auto& [y11, x11] = outter[i];
+    const auto& [y12, x12] = inner[i];
+    const auto mid = left ? -x12 : x12;
+    const auto w1 = mid - 1 + x11;
+    const auto w2 = x11 - mid;
     if (w1 > 0) {
       drawFastHLine(x - x11, y - y11, w1, color);
       drawFastHLine(x - x11, y + y11, w1, color);
@@ -157,6 +159,6 @@ void Display::drawMoon(float p, uint16_t x, uint16_t y, uint16_t radius, uint16_
   // Then depending on the phase, fill an elipse for the rest
   auto w = p < 50 ? p : p - 50;
   w = w < 25 ? 25 - w : w - 25;
-  bool color = (p < 25 || p >= 75) ? on : off;
+  const bool color = (p < 25 || p >= 75) ? on : off;
   fillEllipse(x, y, radius * w / 25, radius, color);
 }

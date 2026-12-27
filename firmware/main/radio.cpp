@@ -49,7 +49,7 @@ OOK::OOK(uint32_t bitUsDuration, float freq, int8_t minPower, int8_t maxPower)
     return;
   kRadio.standby(); // As beginLora()
   kRadio.tcxoVoltage = kTcxoVoltage;
-  if (int16_t err = kRadio.beginFSK({.frequency = RADIOLIB_UNIT_MEGA_FLT(freq), .bitRate = 4'800, .frequencyDeviation = 5'000,
+  if (const int16_t err = kRadio.beginFSK({.frequency = RADIOLIB_UNIT_MEGA_FLT(freq), .bitRate = 4'800, .frequencyDeviation = 5'000,
                                         .receiverBandwidth = 156'200, .power = mMinPower, .preambleLength = 16})) {
     ESP_LOGE("Radio", "OOK error: %d", err);
   }
@@ -103,7 +103,7 @@ void OOK::transmitBits(F&& forEachBit) {
 }
 void OOK::transmit(std::span<const uint8_t> seq) {
   transmitBits([&](auto emit) {
-    for (uint8_t byte : seq)
+    for (const uint8_t byte : seq)
       for (int bitIdx = 7; bitIdx >= 0; --bitIdx)
         emit((byte >> bitIdx) & 0x01);
   });
@@ -117,7 +117,7 @@ void OOK::transmit(Signal::Bits seq) {
 void OOK::transmit(Signal::Bits seq, Signal::Bits pattern0, Signal::Bits pattern1) {
   transmitBits([&](auto emit) {
     for (uint8_t i = 0; i < seq.mSize; i++) {
-      auto pat = seq[i] ? pattern1 : pattern0;
+      const auto pat = seq[i] ? pattern1 : pattern0;
       for (uint8_t j = 0; j < pat.mSize; j++)
         emit(pat[j]);
     }
@@ -192,7 +192,7 @@ void Radio::readLoraPck() {
 
   // Read before begin(): it clears the IRQ flags, which hold the CRC result
   String data;
-  if (int16_t status = kRadio.readData(data)) {
+  if (const int16_t status = kRadio.readData(data)) {
     ESP_LOGE("Radio", "receive error: %d", status);
   } else {
     mPck = Radio::Pck{.mData = data.c_str(),

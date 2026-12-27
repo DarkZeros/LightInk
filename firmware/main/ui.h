@@ -29,7 +29,7 @@ struct UiSettings {
 
     void popup(std::string_view msg) {
         auto& buf = mPopup.emplace();
-        auto len = std::min(msg.size(), buf.size() - 1);
+        const auto len = std::min(msg.size(), buf.size() - 1);
         std::copy_n(msg.data(), len, buf.data());
         buf[len] = '\0';
     }

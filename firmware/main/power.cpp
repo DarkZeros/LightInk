@@ -71,12 +71,12 @@ void Power::setHold(const rtc_io_desc_t& pad, bool enable) {
 }
 
 void Power::hold(const rtc_io_desc_t& pad, bool enable) {
-  Critical lock;
+  const Critical lock;
   setHold(pad, enable);
 }
 
 void Power::hold(gpio_num_t pin, bool enable) {
-  Critical lock;
+  const Critical lock;
   if (enable)
     rtc_gpio_hold_en(pin);
   else
@@ -88,7 +88,7 @@ void Power::lock(Flag f) {
   bool rail;
   {
     // The mask and the pin change together, so once this returns the rail is high
-    Critical lock;
+    const Critical lock;
     // ESP_LOGE("power", "lock -> %x + %x", kLock.load(), f);
     // If the value returned is "0", this thread is responsible for locking
     if (kLock.fetch_or(f, std::memory_order_acq_rel) == 0) {
@@ -105,7 +105,7 @@ void Power::unlock(Flag f) {
   uint16_t mask;
   bool rail;
   {
-    Critical lock;
+    const Critical lock;
     // ESP_LOGE("power", "unlock -> %x + %x", kLock.load(), f);
     // If the value returned is the flag, this thread is responsible for releasing
     if (kLock.fetch_and(~f, std::memory_order_acq_rel) == f) {

@@ -57,7 +57,7 @@ struct Handle {
 bool init() {
     static bool sUp = false;
     if (!sUp) {
-        HighRail rail; // Init may fix up or erase pages
+        const HighRail rail; // Init may fix up or erase pages
         const auto err = nvs_flash_init();
         if (err != ESP_OK)
             ESP_LOGE(TAG, "nvs %s", esp_err_to_name(err));
@@ -69,7 +69,7 @@ bool init() {
 std::vector<uint8_t> read(const char* key) {
     if constexpr (kLog)
         stats("read");
-    Handle h(NVS_READONLY);
+    const Handle h(NVS_READONLY);
     size_t size = 0;
     if (!h.mOpen || check(nvs_get_blob(h.mHandle, key, nullptr, &size), "size", key) != ESP_OK)
         return {};
@@ -84,8 +84,8 @@ bool write(const char* key, std::span<const uint8_t> data) {
         stats("before write");
     if (!init()) // Before the lock: the one inside it would drop the rail at its end
         return false;
-    HighRail rail;
-    Handle h(NVS_READWRITE);
+    const HighRail rail;
+    const Handle h(NVS_READWRITE);
     return h.mOpen && check(nvs_set_blob(h.mHandle, key, data.data(), data.size()), "write", key) == ESP_OK
         && check(nvs_commit(h.mHandle), "commit", key) == ESP_OK;
 }
@@ -93,8 +93,8 @@ bool write(const char* key, std::span<const uint8_t> data) {
 void erase(const char* key) {
     if (!init()) // As write()
         return;
-    HighRail rail;
-    Handle h(NVS_READWRITE);
+    const HighRail rail;
+    const Handle h(NVS_READWRITE);
     if (h.mOpen && nvs_erase_key(h.mHandle, key) == ESP_OK)
         nvs_commit(h.mHandle);
 }

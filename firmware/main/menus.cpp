@@ -10,22 +10,22 @@
 #include <atomic>
 #include <cstdio>
 
+namespace {
+
 std::vector<UI::Any> buildRadios() {
   std::vector<UI::Any> radios;
-  for (auto& group : kSignals) {
+  for (const auto& group : kSignals) {
     UI::Menu menu{group.mName, {}};
-    for (auto& [name, seq] : group.mSequences) {
+    for (const auto& [name, seq] : group.mSequences) {
       menu.items.emplace_back(UI::Action{name, [&]{ Radio::sendSignal(seq); }});
     }
     radios.push_back(menu);
   }
   return radios;
-};
-
-namespace {
+}
 
 // "hh:mm dd/mm" in local time, or "never"
-std::string stamp(time_t utc, Time& time) {
+std::string stamp(time_t utc, const Time& time) {
   if (!utc)
     return "never";
   tmElements_t t;
@@ -35,8 +35,8 @@ std::string stamp(time_t utc, Time& time) {
   return buf;
 }
 
-std::string bleStatus(Time& time) {
-  auto& ble = kSettings.mBle;
+std::string bleStatus(const Time& time) {
+  const auto& ble = kSettings.mBle;
   if (!ble.mPeer)
     return "\nNot paired";
   // 16 characters fit in a line
@@ -58,12 +58,12 @@ const char* bleMessage(BleResult result) {
 
 } // namespace
 
-Ble::Watch Core::bleWatch() {
+Ble::Watch Core::bleWatch() const {
   return {mTime.getTimeval().tv_sec, mBattery.mCurVoltage, mBattery.mCurPercent};
 }
 
 void Core::pairPhone() {
-  Cancel cancel{[this]{ return (mTouch.poll() & Touch::BACK) != 0; }};
+  const Cancel cancel{[this]{ return (mTouch.poll() & Touch::BACK) != 0; }};
   std::atomic<int32_t> code{-1};
   auto job = std::async(std::launch::async, [&]{
     return Ble::pair(bleWatch(), cancel, [&](uint32_t c){ code = c; });
@@ -128,19 +128,19 @@ UI::Any Core::generateMenus() {
         UI::Text{[&] -> std::string {
           if (!kSettings.mTime.mSync)
             return "\n Not calibrated\n Set Date/Time\n then press Sync";
-          auto& sync = *kSettings.mTime.mSync;
+          const auto& sync = *kSettings.mTime.mSync;
           tmElements_t last;
           breakTime(sync.mTime.tv_sec, last);
           char lastTime[32];
           std::sprintf(lastTime, "\n  %02d:%02d:%02d\n  %02d/%02d/%04d", last.Hour, last.Minute, last.Second, last.Day, last.Month, last.Year + 1970);
-          auto elapsed = mTime.getTimeval().tv_sec - sync.mTime.tv_sec;
-          auto actuallyElapsed = elapsed - kSettings.mTime.mSync->mDrift.tv_sec;
-          bool megasec = actuallyElapsed > 1'000'000;
+          const auto elapsed = mTime.getTimeval().tv_sec - sync.mTime.tv_sec;
+          const auto actuallyElapsed = elapsed - sync.mDrift.tv_sec;
+          const bool megasec = actuallyElapsed > 1'000'000;
           char ppm[10];
           std::sprintf(ppm, "%+.2f", mTime.getPpm());
 
           return "\n Last sync on:" + std::string(lastTime) +
-            "\n Err: " + std::to_string(kSettings.mTime.mSync->mDrift.tv_sec) +
+            "\n Err: " + std::to_string(sync.mDrift.tv_sec) +
             "/" + std::to_string(actuallyElapsed / (megasec ? 1'000'000 : 1)) + (megasec ? "M" : "") +
             "\n PPM:" + std::string(ppm) +
             "\n Cal:" + std::to_string(kSettings.mTime.mCalibration);
@@ -152,7 +152,7 @@ UI::Any Core::generateMenus() {
         UI::Optional{kSettings.mHourly.mBeep, UI::Indent{1, {
           UI::Action{std::string(magic_enum::enum_name(kSettings.mHourly.mSound)), [&]{
             auto& sound = kSettings.mHourly.mSound;
-            const auto count = magic_enum::enum_count<Beep::Sound>();
+            constexpr auto count = magic_enum::enum_count<Beep::Sound>();
             sound = magic_enum::enum_value<Beep::Sound>((magic_enum::enum_index(sound).value_or(0) + 1) % count);
             mTasks.emplace_back(std::async(std::launch::async, Beep::preview, mNow.Hour));
             regenerateMenus(); // For the name of the entry
@@ -225,12 +225,12 @@ UI::Any Core::generateMenus() {
     UI::Menu{"Test", {
       UI::Action{"Vib 2x75ms", [&]{
         mTasks.emplace_back(std::async(std::launch::async, []{
-          Peripherals::vibrator(std::vector<int>{75,75,75});
+          Peripherals::vibrator({75, 75, 75});
         }));
       }},
       UI::Action{"Vib 200ms", [&]{
         mTasks.emplace_back(std::async(std::launch::async, []{
-          Peripherals::vibrator(std::vector<int>{200});
+          Peripherals::vibrator({200});
         }));
       }},
       UI::Action{"Beep", [&]{
@@ -250,7 +250,7 @@ UI::Any Core::generateMenus() {
         }));
       }},
       UI::Action{"Display Restore", [&]{
-        auto oldMode = mDisplay.getRefreshMode();
+        const auto oldMode = mDisplay.getRefreshMode();
         // mDisplay.setRefreshMode(DisplayMode::REPAIR);
         bool inverted = false;
         while (true) {
@@ -274,7 +274,7 @@ UI::Any Core::generateMenus() {
           auto vibrate = std::async(std::launch::async, [&]{
             for (auto i=0; i<10 && !cancel; i++) {
               delay(1300);
-              Peripherals::vibrator(std::vector<int>{70});
+              Peripherals::vibrator({70});
             }
           });
           auto light = std::async(std::launch::async, [&]{

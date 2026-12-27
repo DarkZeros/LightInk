@@ -45,10 +45,10 @@ public:
     void setTime(const time_t&);
 
     // Calibration
-    void calSet();
+    void calSet() const;
     void calReset();
     void calUpdate();
-    float getPpm() {return (mSettings.mCalibration * 1.f - kDefaultCalibration) / (kDefaultCalibration / 1'000'000); }
+    float getPpm() const {return (mSettings.mCalibration * 1.f - kDefaultCalibration) / (kDefaultCalibration / 1'000'000); }
 
     // UTC minute since 1970, to the nearest second: a wake may land a bit short of it
     uint32_t getMinute() const { return (mTv.tv_sec + (mTv.tv_usec >= 500'000)) / 60; }

@@ -70,7 +70,7 @@ bool allBelow(std::span<const uint8_t> d, uint8_t limit) {
     return std::all_of(d.begin(), d.end(), [&](uint8_t b) { return b < limit; });
 }
 
-const Setting kAll[] = {
+constexpr Setting kAll[] = {
     // Shown in the app
     NUM(1, Kind::TzMinutes, kApp, "Clock", "Time zone", mTime.mMinutesWest, -12 * 60, 14 * 60),
     BOOL(2, kApp, "Clock", "Hour beep", mHourly.mBeep),
@@ -137,7 +137,7 @@ bool inScope(const Setting& s, Scope scope) {
 }
 
 const Setting* find(uint8_t id) {
-    for (auto& s : kAll)
+    for (const auto& s : kAll)
         if (s.mId == id)
             return &s;
     return nullptr;
@@ -212,7 +212,7 @@ std::vector<uint8_t> schema() {
     out.reserve(1024);
     out.push_back(kSchemaVersion);
     out.push_back(0); // Count, filled below
-    for (auto& s : kAll) {
+    for (const auto& s : kAll) {
         if (!(s.mFlags & kApp))
             continue;
         out[1]++;
@@ -239,13 +239,13 @@ std::vector<uint8_t> schema() {
 std::vector<uint8_t> values(Scope scope) {
     std::vector<uint8_t> out;
     out.reserve(std::size(kAll) * 4);
-    for (auto& s : kAll) {
+    for (const auto& s : kAll) {
         if (!inScope(s, scope))
             continue;
         out.push_back(s.mId);
         out.push_back(s.mSize);
         if (s.mBytes) {
-            auto bytes = s.mBytes();
+            const auto bytes = s.mBytes();
             out.insert(out.end(), bytes.begin(), bytes.end());
         } else {
             putNumber(out, s.mGet(), s.mSize);
@@ -256,7 +256,7 @@ std::vector<uint8_t> values(Scope scope) {
 
 void overlay(std::vector<uint8_t>& values, std::span<const uint8_t> changes) {
     forEach(changes, [&](uint8_t id, std::span<const uint8_t> data) {
-        auto* s = find(id);
+        const auto* s = find(id);
         if (!s || !(s->mFlags & kApp))
             return;
         std::vector<uint8_t> bytes;
@@ -278,12 +278,12 @@ void overlay(std::vector<uint8_t>& values, std::span<const uint8_t> changes) {
 bool apply(std::span<const uint8_t> records, Scope scope) {
     bool changed = false;
     forEach(records, [&](uint8_t id, std::span<const uint8_t> data) {
-        auto* s = find(id);
+        const auto* s = find(id);
         if (!s || !inScope(*s, scope))
             return;
         if (s->mBytes) {
             const auto value = acceptRaw(*s, data, scope);
-            auto bytes = s->mBytes();
+            const auto bytes = s->mBytes();
             if (!value.empty() && !std::equal(value.begin(), value.end(), bytes.begin())) {
                 std::copy(value.begin(), value.end(), bytes.begin());
                 changed = true;

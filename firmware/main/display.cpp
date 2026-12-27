@@ -50,14 +50,14 @@ void RTC_IRAM_ATTR countRefresh(bool full) {
 
 namespace {
   const SPISettings kSpiSettings{Display::kOverdriveSPI ? 26'666'666 : 20'000'000, MSBFIRST, SPI_MODE0};
-}
 
-SemaphoreHandle_t sSem = NULL;
-void isr(void* ) {
-  BaseType_t woken = pdFALSE;
-  gpio_intr_disable((gpio_num_t)HW::Display::Busy);
-  xSemaphoreGiveFromISR(sSem, &woken);
-  portYIELD_FROM_ISR(woken); // Not at the next tick
+  SemaphoreHandle_t sSem = NULL;
+  void isr(void* ) {
+    BaseType_t woken = pdFALSE;
+    gpio_intr_disable((gpio_num_t)HW::Display::Busy);
+    xSemaphoreGiveFromISR(sSem, &woken);
+    portYIELD_FROM_ISR(woken); // Not at the next tick
+  }
 }
 
 // SPI related
@@ -186,47 +186,25 @@ void Display::init() {
 }
 
 void Display::_setCustomLut(const DisplayMode& mode) {
-  auto& lut = [&] -> const LUT& {
-    if (mode == GOOD)
-      return SSD1681_LIGHTMYINK_CUSTOM_6_1;
-    if (mode == QUICK)
-      return SSD1681_LIGHTMYINK_CUSTOM_2_1;
-    //if (mode == REPAIR)
-    //  return SSD1681_LIGHTMYINK_REPAIR;
-    return SSD1681_LIGHTMYINK_CUSTOM_6_1;
-    // Other possible LUTS to use
-    // auto& lut = SSD1681_WAVESHARE_1IN54_V2_LUT_FULL_REFRESH;
-    // auto& lut = SSD1681_WAVESHARE_1IN54_V2_LUT_FAST_REFRESH;
-    // auto& lut = SSD1681_WAVESHARE_1IN54_V2_LUT_FAST_REFRESH_KEEP;
-  }();
+  // Other LUTs to try: SSD1681_WAVESHARE_1IN54_V2_LUT_*, SSD1681_LIGHTMYINK_REPAIR
+  static constexpr auto kGood = SSD1681_LIGHTMYINK_CUSTOM_6_1.pack();
+  static constexpr auto kQuick = SSD1681_LIGHTMYINK_CUSTOM_2_1.pack();
+  const auto& lut = mode == QUICK ? kQuick : kGood;
 
-  /* Always write main part of LUT register */
-  _transferCommand(0x32);
-  _transfer(lut.get().data(), 153);
-  // End Option (EOPT)
-  if (lut.eopt) {
-    _transferCommand(0x3F); // set Lut option End
-    _transfer(*lut.eopt);
-  }
-  /* GATE_DRIVING_VOLTAGE */
-  if (lut.vgh) {
-    _transferCommand(0x03);
-    _transfer(*lut.vgh);
-  }
-  /* SRC_DRIVING_VOLTAGE */
-  if (lut.vsh1_vsh2_vsl) {
-    _transferCommand(0x04);
-    _transfer(lut.vsh1_vsh2_vsl->data(), 3);
-  }
-  /* SET_VCOM_REG */
-  if (lut.vcom) {
-    _transferCommand(0x2c);
-    _transfer(*lut.vcom);
-  }
+  _transferCommand(0x32); // Main part of the LUT register
+  _transfer(lut.wave.data(), lut.wave.size());
+  _transferCommand(0x3F); // End option (EOPT)
+  _transfer(lut.eopt);
+  _transferCommand(0x03); // Gate driving voltage
+  _transfer(lut.vgh);
+  _transferCommand(0x04); // Source driving voltage
+  _transfer(lut.vsh1_vsh2_vsl.data(), lut.vsh1_vsh2_vsl.size());
+  _transferCommand(0x2c); // VCOM
+  _transfer(lut.vcom);
 }
 
 void Display::_setRamArea(const Rect& rect){
-  auto& [x, y, w, h] = rect;
+  const auto& [x, y, w, h] = rect;
   const auto [xs, xe, ys, ye] = ramWindow(kState.flip, x, y, w, h);
   _transferCommand(0x44);  // X start & end positions (Byte)
   _transfer(xs);
@@ -271,7 +249,7 @@ void Display::setRefreshMode(DisplayMode mode)
   // 0x98 = clock + LUT load + mode 2 takes 1 ms of BUSY, 0xD8 92 ms (T86). It loads
   // the OTP LUT, so the custom LUT is loaded after it, by _setRefreshMode()
   if (mode != FULL && kState.backStale) {
-    auto powerLock = Power::Lock(Power::Flag::Display);
+    const auto powerLock = Power::Lock(Power::Flag::Display);
     _startTransfer();
     _transferCommand(0x22);
     _transfer(0x98);
@@ -305,7 +283,7 @@ void Display::_setRefreshMode(const DisplayMode& mode)
   // constexpr auto kTurnOff = 0b00000011; // Disables oscillator & analog
 
   // Default modes FAST/FULL are loaded from the ROM
-  bool romLut = mode == DisplayMode::FULL || mode == DisplayMode::FAST;
+  const bool romLut = mode == DisplayMode::FULL || mode == DisplayMode::FAST;
 
   // Build default updateCommand
   uint8_t updateCommand = kTurnOn; 
@@ -342,7 +320,7 @@ void Display::refresh()
     writeAll(true);
   }
   {
-    auto powerLock = Power::Lock(Power::Flag::Display);
+    const auto powerLock = Power::Lock(Power::Flag::Display);
     _startTransfer();
     _transferCommand(0x20);
     _endTransfer();
@@ -458,10 +436,10 @@ void Display::writeAlignedRect(const Rect& rect)
   for (int ram = 0; ram < _ramWrites(); ram++) {
     _setRamArea(rect);
     _transferCommand(ram ? 0x26 : 0x24);
-    auto xst = rect.x >> 3;
+    const auto xst = rect.x >> 3;
     for (auto i = 0; i < rect.h; i++)
     {
-      auto yoffset = (rect.y + i) * WB_BITMAP;
+      const auto yoffset = (rect.y + i) * WB_BITMAP;
       _transfer(buffer + xst + yoffset, rect.w >> 3);
     }
   }
@@ -536,7 +514,7 @@ Rect Display::getTextRect(const char * str, int16_t xc, int16_t yc) {
 void Display::drawPixel(int16_t x, int16_t y, uint16_t color)
 {
   auto& ptr = buffer[(x >> 3) + y * WB_BITMAP];
-  auto mask = 1 << (7 - (x & 7));
+  const auto mask = 1 << (7 - (x & 7));
   if (color)
     ptr |= mask;
   else
@@ -580,13 +558,13 @@ void Display::drawFastVLine(int16_t x, int16_t y, int16_t h,
 
   uint8_t *ptr = &buffer[(x >> 3) + y * WB_BITMAP];
   if (color > 0) {
-    uint8_t bit_mask = (0x80 >> (x & 7));
+    const uint8_t bit_mask = (0x80 >> (x & 7));
     for (int16_t i = 0; i < h; i++) {
       *ptr |= bit_mask;
       ptr += WB_BITMAP;
     }
   } else {
-    uint8_t bit_mask = ~(0x80 >> (x & 7));
+    const uint8_t bit_mask = ~(0x80 >> (x & 7));
     for (int16_t i = 0; i < h; i++) {
       *ptr &= bit_mask;
       ptr += WB_BITMAP;
@@ -649,9 +627,9 @@ void Display::drawFastHLine(int16_t x, int16_t y, int16_t w,
 
   // do the next remainingWidthBits bits
   if (remainingWidthBits > 0) {
-    size_t remainingWholeBytes = remainingWidthBits >> 3;
-    size_t lastByteBits = remainingWidthBits & 7;
-    uint8_t wholeByteColor = color > 0 ? 0xFF : 0x00;
+    const size_t remainingWholeBytes = remainingWidthBits >> 3;
+    const size_t lastByteBits = remainingWidthBits & 7;
+    const uint8_t wholeByteColor = color > 0 ? 0xFF : 0x00;
 
     memset(ptr, wholeByteColor, remainingWholeBytes);
 

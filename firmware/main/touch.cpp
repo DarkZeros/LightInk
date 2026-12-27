@@ -45,8 +45,8 @@ void Touch::initialize() {
   touch_pad_fsm_start();
 #endif
 
-  for (auto p : HW::Touch::Pad) {
-    auto pad = (touch_pad_t)p;
+  for (const auto p : HW::Touch::Pad) {
+    const auto pad = (touch_pad_t)p;
 #if(HW_VERSION < 10)
     touch_pad_config(pad, 0);
 #else
@@ -80,17 +80,17 @@ void Touch::setUp(bool onlyMenuLight) {
   touch_pad_set_measurement_interval((4 * 1024) / MeasureRate::_1s * rate); //???
 #endif
 
-  auto setTouchPad = [&](auto&& v, bool enabled) {
-    auto pad = (touch_pad_t)HW::Touch::Pad[mSettings.mMap[v]];
+  const auto setTouchPad = [&](auto&& v, bool enabled) {
+    const auto pad = (touch_pad_t)HW::Touch::Pad[mSettings.mMap[v]];
 #if(HW_VERSION < 10)
     // The count grows with the measure time, so the threshold scales with it. The
     // sensitivity is for one cycle unit (_31ms). The rate does not change the count
-    uint16_t th = enabled ? mSettings.mSensitivity * mSettings.mCycles[onlyMenuLight] : 0;
+    const uint16_t th = enabled ? mSettings.mSensitivity * mSettings.mCycles[onlyMenuLight] : 0;
     touch_pad_clear_group_mask((1 << pad), (1 << pad), (1 << pad));
     if (enabled)
        touch_pad_set_group_mask((1 << pad), (1 << pad), (1 << pad));
 #else
-    uint16_t th = enabled ? 100 : 1000000;
+    const uint16_t th = enabled ? 100 : 1000000;
 #endif
     touch_ll_set_threshold(pad, th);
     // ESP_LOGE("setup", "%d, %d", pad, th);
@@ -175,7 +175,7 @@ Touch::Btn Touch::toBtn(uint32_t mask) const {
   uint8_t bitmask {};
   for (auto i = 0; i < HW::Touch::Pad.size(); i++)
   {
-    auto pad = HW::Touch::Pad[mSettings.mMap[i]];
+    const auto pad = HW::Touch::Pad[mSettings.mMap[i]];
     // uint16_t padLevel = touch_ll_read_raw_data((touch_pad_t)pad);
     // ESP_LOGE("val", "P%d; %d: %d", Power::current(), pad, padLevel);
     bitmask |= ((mask >> pad) & 1) << i;
@@ -187,7 +187,7 @@ std::vector<uint16_t> Touch::readAll() const {
   std::vector<uint16_t> res;
   for (auto i = 0; i < HW::Touch::Pad.size(); i++)
   {
-    auto pad = HW::Touch::Pad[mSettings.mMap[i]];
+    const auto pad = HW::Touch::Pad[mSettings.mMap[i]];
     res.emplace_back(touch_ll_read_raw_data((touch_pad_t)pad));
   }
   return res;
@@ -198,13 +198,13 @@ void Touch::clear() const {
 }
 
 Touch::Btn Touch::readAndClear() const {
-  auto btn = read();
+  const auto btn = read();
   clear();
   return btn;
 }
 
 Touch::Btn Touch::poll() const {
-  auto btn = toBtn(touchTriggerMask());
+  const auto btn = toBtn(touchTriggerMask());
   clear();
   return btn;
 }

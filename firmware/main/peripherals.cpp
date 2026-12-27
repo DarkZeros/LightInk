@@ -11,8 +11,8 @@
 #include "driver/gpio.h"
 #include "Arduino.h"
 
-void Peripherals::vibrator(const std::vector<int>& pattern) {
-  constexpr const gpio_config_t kConf = {
+void Peripherals::vibrator(std::initializer_list<uint16_t> pattern) {
+  static constexpr gpio_config_t kConf = {
     .pin_bit_mask = (1ULL<<HW::kVibratorPin),
     .mode = GPIO_MODE_OUTPUT,
     .pull_up_en = GPIO_PULLUP_DISABLE,
@@ -24,9 +24,10 @@ void Peripherals::vibrator(const std::vector<int>& pattern) {
   gpio_config(&kConf);
   Trace::vibrator(pattern);
 
-  for(auto i = 0; i < pattern.size(); i++) {
-    gpio_set_level((gpio_num_t)HW::kVibratorPin, i % 2 ? 0 : 1);
-    delay(pattern[i]);
+  bool on = false;
+  for (const auto ms : pattern) {
+    gpio_set_level((gpio_num_t)HW::kVibratorPin, on = !on);
+    delay(ms);
   }
   gpio_set_level((gpio_num_t)HW::kVibratorPin, 0);
 }
@@ -35,6 +36,7 @@ void Peripherals::vibrator(const std::vector<int>& pattern) {
 #include "soc/ledc_struct.h"
 #include "soc/rtc_cntl_reg.h"
 
+namespace {
 struct Speaker {
   constexpr static auto kTimer = LEDC_TIMER_0;
   constexpr static auto kChannel = LEDC_CHANNEL_0;
@@ -71,7 +73,7 @@ struct Speaker {
   Touch::Manual touchManual;
 
   // Select resolution based on the frequency values, not to overflow or underflow divisor
-  static ledc_timer_bit_t calc_resolution(uint32_t freq) {
+  static constexpr ledc_timer_bit_t calc_resolution(uint32_t freq) {
     if (freq < 64) return LEDC_TIMER_10_BIT;
     if (freq < 128) return LEDC_TIMER_9_BIT;
     if (freq < 256) return LEDC_TIMER_8_BIT;
@@ -93,7 +95,7 @@ struct Speaker {
     gpio_hold_dis((gpio_num_t)HW::kSpeakerPin);
 
     // Set up channel config, never changes
-    constexpr ledc_channel_config_t ledc_channel = {
+    static constexpr ledc_channel_config_t ledc_channel = {
         .gpio_num = (gpio_num_t)HW::kSpeakerPin,
         .speed_mode = kSpeedMode,
         .channel = kChannel,
@@ -134,12 +136,12 @@ struct Speaker {
     }
     // Update timer + duty
     const auto dutyBit = calc_resolution(freq);
-    uint32_t halfDuty = 1 << (dutyBit - 1);
+    const uint32_t halfDuty = 1 << (dutyBit - 1);
 
     ledc_stop(kSpeedMode, kChannel, 0);  // Output off first (sig_out_en)
     Touch::measureNow();                 // While silent, see touchManual
 
-    ledc_timer_config_t ledc_timer = {
+    const ledc_timer_config_t ledc_timer = {
       .speed_mode = kSpeedMode,
       .duty_resolution = dutyBit,
       .timer_num = kTimer,
@@ -176,12 +178,13 @@ struct Speaker {
     ledc_stop(kSpeedMode, kChannel, 0);
   }
 };
+} // namespace
 
-void Peripherals::speaker(const std::vector<std::pair<int, int>>& pattern) {
+void Peripherals::speaker(std::span<const Note> pattern) {
   Speaker speaker;
   Trace::speaker(pattern);
 
-  for(auto& [note, duration] : pattern) {
+  for (const auto& [note, duration] : pattern) {
     speaker.set(note);
     delay(duration);
   }
@@ -189,17 +192,12 @@ void Peripherals::speaker(const std::vector<std::pair<int, int>>& pattern) {
 
 
 
-// change this to make the song slower or faster
-int tempo=144; 
+namespace {
+constexpr int kTempo = 144; // Quarter notes per minute
 
-// change this to whichever pin you want to use
-int buzzer = 11;
-
-// notes of the moledy followed by the duration.
-// a 4 means a quarter note, 8 an eighteenth , 16 sixteenth, so on
-// !!negative numbers are used to represent dotted notes,
-// so -4 means a dotted quarter note, that is, a quarter plus an eighteenth!!
-int melody[] = {
+// Notes of the melody, each followed by its length: 4 is a quarter note, 8 an eighth, ...
+// Negative ones are dotted: -4 is a quarter plus an eighth
+constexpr int16_t kMelody[] = {
 
   //Based on the arrangement at https://www.flutetunes.com/tunes.php?id=192
   
@@ -234,37 +232,25 @@ int melody[] = {
   NOTE_GS5,2,
 
 };
+} // namespace
 
 // Cancel is only checked between notes: each wake in the middle of a note glitches it
 // (light sleep exit and entry bend pitch and level for a few ms)
 void Peripherals::tetris(const Cancel& cancel) {
   Speaker speaker;
-  int notes=sizeof(melody)/sizeof(melody[0])/2; 
+  constexpr int kWholeNote = 60'000 * 4 / kTempo; // In ms
 
-  // this calculates the duration of a whole note in ms (60s/tempo)*4 beats
-  int wholenote = (60000 * 4) / tempo;
-
-  int divider = 0, noteDuration = 0;
-  for (int thisNote = 0; thisNote < notes * 2 && !cancel; thisNote = thisNote + 2) {
-
-    // calculates the duration of each note
-    divider = melody[thisNote + 1];
-    if (divider > 0) {
-      // regular note, just proceed
-      noteDuration = (wholenote) / divider;
-    } else if (divider < 0) {
-      // dotted notes are represented with negative durations!!
-      noteDuration = (wholenote) / abs(divider);
-      noteDuration *= 1.5; // increases the duration in half for dotted notes
-    }
+  for (size_t i = 0; i < std::size(kMelody) && !cancel; i += 2) {
+    const int length = kMelody[i + 1];
+    const int ms = length > 0 ? kWholeNote / length : kWholeNote * 3 / 2 / -length;
 
     Watchdog::feed(); // The song runs past the wake limit, one note at a time
 
     // we only play the note for 90% of the duration, leaving 10% as a pause
-    speaker.set(melody[thisNote]);
-    delay(noteDuration * 0.9);
+    speaker.set(kMelody[i]);
+    delay(ms * 9 / 10);
 
     speaker.set(0);
-    delay(noteDuration * 0.1);
+    delay(ms / 10);
   }
 }

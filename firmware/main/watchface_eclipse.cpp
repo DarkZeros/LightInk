@@ -2,16 +2,6 @@
 #include "settings.h"
 #include "watchface_eclipse.h"
 
-#include <Fonts/FreeMonoBold9pt7b.h>
-#include "fonts/DSEG7_Classic_Bold_53.h"
-#include "fonts/Seven_Segment10pt7b.h"
-#include "fonts/DSEG7_Classic_Regular_15.h"
-#include "fonts/DSEG7_Classic_Bold_25.h"
-#include "fonts/DSEG7_Classic_Regular_39.h"
-#include "icons.h"
-
-#include <sunset.h>
-
 #include <math.h>
 #include <algorithm>
 
@@ -94,7 +84,7 @@ static float calculateEclipseCoverage(
     const float sunArea =
         PI * rs2;
 
-    float percentage =
+    const float percentage =
         (overlap / sunArea) * 100.0f;
 
     return std::max(
@@ -106,8 +96,8 @@ static float calculateEclipseCoverage(
 std::vector<Rect> EclipseWatchface::render() {
     std::vector<Rect> rects;
 
-    auto& mNow = mCore.mNow;
-    bool color = mSettings.mConst.mDisplay.mInvert;
+    const auto& mNow = mCore.mNow;
+    const bool color = mSettings.mConst.mDisplay.mInvert;
 
     /*
      * ------------------------------------------------------------
@@ -392,7 +382,7 @@ std::vector<Rect> EclipseWatchface::render() {
      * Light remaining is simply the uncovered portion
      * of the solar disk.
      */
-    float lightPercent =
+    const float lightPercent =
         100.0f - coverPercent;
 
 
