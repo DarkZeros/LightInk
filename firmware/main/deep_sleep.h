@@ -20,6 +20,7 @@ struct DeepSleepState {
   uint8_t stepSize {1};
   int8_t minutes {10};
   bool redrawDec {false};
+  bool redrawBattery {false};
   bool displayBusy {false};
 
   // ext1 masks (RTC IO numbers): BUSY during a refresh, DIO1 otherwise, 0 if not listening

@@ -8,6 +8,10 @@
 
 static constexpr auto kMaxWatchfaceStorage = 320u;
 
+// Battery % text (default 6x8 font) and its byte aligned area
+static constexpr uint8_t kBatteryX = 85, kBatteryY = 105;
+static constexpr Rect kBatteryRect{72, 102, 48, 14};
+
 struct WatchfaceSettings {
     uint8_t mType {0}; // Watchface type selected from the presets
     bool mDebug {false};
@@ -42,11 +46,14 @@ struct WatchfaceSettings {
         }
     } mCache;
 
+    static constexpr uint16_t kNoBattery = 0xFFFF;
+
     // Store information about the last draw, the most important one is
     // if the draw was valid or not, there is 128 bytes for extra data for the watchfaces
     struct {
         bool mValid{false}; // If the last draw was a watchface
         uint8_t mMinuteU[2]{}, mMinuteD{}; // Front and back buffers for Units
+        uint16_t mBattery{kNoBattery}; // Percent shown in kBatteryRect, the wake stub updates it
         uint8_t mStore[128]{}; // Scratch data the Watchfaces want to store
     } mLastDraw;
 

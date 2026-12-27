@@ -2,6 +2,8 @@
 
 #include "hardware.h"
 
+#include "esp_attr.h"
+
 #include <array>
 #include <time.h>
 #include <utility>
@@ -28,7 +30,7 @@ struct BatterySettings {
     uint8_t mMinuteTick : 6;*/
 };
 
-constexpr std::array<std::pair<uint8_t, uint16_t>, 16> kLipoVolt2Perc = {{
+RTC_RODATA_ATTR constexpr std::array<std::pair<uint8_t, uint16_t>, 16> kLipoVolt2Perc = {{
     {0, 0},
     {0, 2000},
     {1, 3000},
@@ -51,14 +53,16 @@ constexpr std::array<std::pair<uint8_t, uint16_t>, 16> kLipoVolt2Perc = {{
 ** It can also guess the power usage and the reminaing battery time
 */
 class Battery {
-    BatterySettings& mSettings;
-    
-    uint16_t readVoltageScaled() const;
-    uint16_t readVoltageScaledAveraged() const;
-    uint16_t percent() const;
-
 public:
+    // The wake stub can measure too. ESP32 only, the S3 reads through Arduino
+    constexpr static bool kInStub = HW::kChipType == HW_chips::ESP_32;
+
     explicit Battery(BatterySettings& settings);
+
+    // Measures into the running average and returns it, in mV. The scale is the one of
+    // the current rail, so not while it ramps
+    static uint16_t measure(BatterySettings& settings);
+    static uint16_t percent(uint16_t voltage); // In fixed point 0.0% units
 
     const uint16_t mCurVoltage; // In mV
     const uint16_t mCurPercent; // In fixed point 0.0% units

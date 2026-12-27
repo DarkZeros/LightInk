@@ -80,6 +80,44 @@ static void RTC_IRAM_ATTR __attribute__((noinline)) writeDecimal(uint8_t d) {
   uSpi::writeArea(decimal, r.x, r.y, r.w, r.h);
 }
 
+// Battery % area, kept for its second write after the refresh
+alignas(4) static RTC_DATA_ATTR uint8_t kBatteryArea[kBatteryRect.size()];
+
+// Draws the text of DefaultWatchface ("%.1f%%") into kBatteryArea
+static void RTC_IRAM_ATTR __attribute__((noinline)) drawBattery(uint16_t percent) {
+  // Columns of the default font: 0-9, '.', '%'
+  static const RTC_RODATA_ATTR uint8_t kFont[][5] = {
+    {0x3E, 0x51, 0x49, 0x45, 0x3E}, {0x00, 0x42, 0x7F, 0x40, 0x00}, {0x72, 0x49, 0x49, 0x49, 0x46},
+    {0x21, 0x41, 0x49, 0x4D, 0x33}, {0x18, 0x14, 0x12, 0x7F, 0x10}, {0x27, 0x45, 0x45, 0x45, 0x39},
+    {0x3C, 0x4A, 0x49, 0x49, 0x31}, {0x41, 0x21, 0x11, 0x09, 0x07}, {0x36, 0x49, 0x49, 0x49, 0x36},
+    {0x46, 0x49, 0x49, 0x29, 0x1E}, {0x00, 0x00, 0x60, 0x60, 0x00}, {0x23, 0x13, 0x08, 0x64, 0x62},
+  };
+  uint8_t text[6], n = 0;
+  if (percent >= 1000) text[n++] = percent / 1000;
+  if (percent >= 100) text[n++] = percent / 100 % 10;
+  text[n++] = percent / 10 % 10;
+  text[n++] = 10;
+  text[n++] = percent % 10;
+  text[n++] = 11;
+
+  constexpr auto r = kBatteryRect;
+  memset(kBatteryArea, 0, sizeof(kBatteryArea));
+  for (uint8_t i = 0; i < n; i++) {
+    for (uint8_t col = 0; col < 5; col++) {
+      const uint8_t x = kBatteryX - r.x + i * 6 + col;
+      uint8_t* out = kBatteryArea + (kBatteryY - r.y) * r.w / 8 + x / 8;
+      for (uint8_t bits = kFont[text[i]][col]; bits; bits >>= 1, out += r.w / 8)
+        if (bits & 1)
+          *out |= 0x80 >> (x % 8);
+    }
+  }
+}
+
+static void RTC_IRAM_ATTR __attribute__((noinline)) writeBattery() {
+  constexpr auto r = kBatteryRect;
+  uSpi::writeArea(kBatteryArea, r.x, r.y, r.w, r.h);
+}
+
 // wake up stub function stored in RTC memory
 void RTC_IRAM_ATTR wake_stub_deepsleep(void)
 {
@@ -134,6 +172,10 @@ void RTC_IRAM_ATTR wake_stub_deepsleep(void)
       kDSState.redrawDec = false;
       writeDecimal(kSettings.mWatchface.mLastDraw.mMinuteD);
     }
+    if (kDSState.redrawBattery) {
+      kDSState.redrawBattery = false;
+      writeBattery();
+    }
 
     // Set display to sleep and then we turn off the GPIOs / advance minutes and go to sleep as well
     uSpi::hibernate();
@@ -177,6 +219,15 @@ void RTC_IRAM_ATTR wake_stub_deepsleep(void)
     return;
   }
 
+  auto& last = kSettings.mWatchface.mLastDraw;
+
+  // Measure the battery while the rail is still steady: the ADC scale depends on it
+  uint16_t battery = last.mBattery;
+  if constexpr (Battery::kInStub) {
+    if (battery != WatchfaceSettings::kNoBattery)
+      battery = Battery::percent(Battery::measure(kSettings.mBattery));
+  }
+
   // Turn on high power mode since it makes display use less power
   // Display boost uses -/+ 15 V, it is better 4V -> 3V -> 15V than 4V -> 1.9V -> 15V
   // It will take around 125us * 0.1V, for 1.4V ramp = 1.7ms, use 1ms of the reset
@@ -191,7 +242,14 @@ void RTC_IRAM_ATTR wake_stub_deepsleep(void)
 #endif
   gpio_mode_output<HW::Display::Res>();
   GPIO_OUTPUT_SET(HW::Display::Res, 0);
-  esp_rom_delay_us(1'000); // HW 10 suspiciusly is 2X this time ? CHECK!
+  // Draw the battery inside the reset time, the rail is ramping
+  const auto resetStart = esp_cpu_get_cycle_count();
+  if (battery != last.mBattery) {
+    last.mBattery = battery;
+    drawBattery(battery);
+    kDSState.redrawBattery = true;
+  }
+  while (esp_cpu_get_cycle_count() - resetStart < 1'000 * esp_rom_get_cpu_ticks_per_us()); // HW 10 suspiciusly is 2X this time ? CHECK!
   GPIO_OUTPUT_SET(HW::Display::Res, 1);
 #if (HW_VERSION >= 10)
   SET_PERI_REG_MASK(RTC_CNTL_PAD_HOLD_REG, descRes.hold_force);
@@ -200,8 +258,6 @@ void RTC_IRAM_ATTR wake_stub_deepsleep(void)
   // Calculate the areas to update based on time and watchface states
   const auto u = kDSState.currentMinutes % 10;
   const auto d = kDSState.currentMinutes / 10;
-
-  auto& last = kSettings.mWatchface.mLastDraw;
 
   uSpi::init();
   if (u != last.mMinuteU[0]) {
@@ -218,11 +274,13 @@ void RTC_IRAM_ATTR wake_stub_deepsleep(void)
     last.mMinuteD = d;
     kDSState.redrawDec = true;
   }
+  if (kDSState.redrawBattery)
+    writeBattery(); // Also repeated in the display hibernate
   uSpi::refresh();
   if (getSetDisplayMode() == FULL) {
-    // A full refresh doesn't swap (T80): the front buffer already holds both digits
+    // A full refresh doesn't swap (T80): the front buffer already holds it all
     last.mMinuteU[0] = last.mMinuteU[1];
-    kDSState.redrawDec = false;
+    kDSState.redrawDec = kDSState.redrawBattery = false;
   }
   turnOffGpio();
   kDSState.displayBusy = true;
