@@ -89,12 +89,22 @@ public:
   static bool isListening();
   static void sendSignal(const Signal::Sequence& seq);
 
-  bool sendLoraPck(const std::string& pck);
-
 private:
+  friend class OOK;
+  // The chip, shared by radio_lora.cpp and radio_ook.cpp. SX1262 doesn't expose the Module
+  static Module kModule;
+  static SX1262 kChip;
+  // The Wio-SX1262 clock is a TCXO powered from DIO3 (1.7-3.3 V): without it XOSC never starts.
+  // DIO3 must stay 200 mV under the supply, so the minimum also works on the 1.9 V rail
+  static constexpr auto kTcxoVoltage = RadioLibTCXOVoltage_t::Voltage1V7;
+  static bool kListening; // Kept in deep sleep
+
+  // radio_lora.cpp
+  static int16_t beginLora();
   void readLoraPck();
 };
 
+// On-off keying: the carrier is always on, the bits are its power
 class OOK {
   uint32_t mBitUsDuration;
   int8_t mMinPower, mMaxPower;

@@ -1,4 +1,5 @@
-#include "peripherals.h"
+#include "speaker.h"
+#include "cancel.h"
 #include "hardware.h"
 #include "notes.h"
 #include "power.h"
@@ -8,42 +9,21 @@
 
 #include <mutex>
 
-#include "driver/gpio.h"
 #include "Arduino.h"
-
-void Peripherals::vibrator(std::initializer_list<uint16_t> pattern) {
-  static constexpr gpio_config_t kConf = {
-    .pin_bit_mask = (1ULL<<HW::kVibratorPin),
-    .mode = GPIO_MODE_OUTPUT,
-    .pull_up_en = GPIO_PULLUP_DISABLE,
-    .pull_down_en = GPIO_PULLDOWN_DISABLE,
-    .intr_type = GPIO_INTR_DISABLE,
-  };
-
-  //Configure GPIO with the given settings
-  gpio_config(&kConf);
-  Trace::vibrator(pattern);
-
-  bool on = false;
-  for (const auto ms : pattern) {
-    gpio_set_level((gpio_num_t)HW::kVibratorPin, on = !on);
-    delay(ms);
-  }
-  gpio_set_level((gpio_num_t)HW::kVibratorPin, 0);
-}
-
+#include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "soc/ledc_struct.h"
 #include "soc/rtc_cntl_reg.h"
 
 namespace {
-struct Speaker {
+// The hardware, on while a sound plays
+struct Tone {
   constexpr static auto kTimer = LEDC_TIMER_0;
   constexpr static auto kChannel = LEDC_CHANNEL_0;
   constexpr static auto kSpeedMode = LEDC_LOW_SPEED_MODE;
   constexpr static auto kClock = LEDC_USE_RC_FAST_CLK;
 
-  // One sound at a time: a second Speaker would retune the timer of the first one and
+  // One sound at a time: a second Tone would retune the timer of the first one and
   // stop it when it ends. A sound that starts meanwhile plays after it, like the beep
   // of a button and then what its action plays
   static inline std::mutex sPlaying;
@@ -86,8 +66,8 @@ struct Speaker {
     return LEDC_TIMER_1_BIT;
   }
 
-  Speaker() {
-    // Enable light sleep while Speaker active
+  Tone() {
+    // Enable light sleep while a sound plays
     esp_sleep_pd_config(ESP_PD_DOMAIN_RC_FAST, ESP_PD_OPTION_ON);
     gpio_sleep_sel_dis((gpio_num_t)HW::kSpeakerPin);
     // Nothing holds this pad on purpose, but the hold bit is kept in deep sleep and over a
@@ -110,7 +90,7 @@ struct Speaker {
         .deconfigure = false,
     };
     // ledc_channel_config() waits for duty_start with interrupts off, and it only clears
-    // while the timer runs: one left pending by the last Speaker would hang it
+    // while the timer runs: one left pending by the last Tone would hang it
     LEDC.channel_group[kSpeedMode].channel[kChannel].conf1.duty_start = 0;
     ledc_channel_config(&ledc_channel);
 
@@ -124,7 +104,7 @@ struct Speaker {
     // };
     // ledc_timer_config(&ledc_timer);
   }
-  ~Speaker() {
+  ~Tone() {
     stop();
     esp_sleep_pd_config(ESP_PD_DOMAIN_RC_FAST, ESP_PD_OPTION_AUTO);
   }
@@ -180,17 +160,15 @@ struct Speaker {
 };
 } // namespace
 
-void Peripherals::speaker(std::span<const Note> pattern) {
-  Speaker speaker;
+void Speaker::play(std::span<const Note> pattern) {
+  Tone tone;
   Trace::speaker(pattern);
 
   for (const auto& [note, duration] : pattern) {
-    speaker.set(note);
+    tone.set(note);
     delay(duration);
   }
 }
-
-
 
 namespace {
 constexpr int kTempo = 144; // Quarter notes per minute
@@ -236,8 +214,8 @@ constexpr int16_t kMelody[] = {
 
 // Cancel is only checked between notes: each wake in the middle of a note glitches it
 // (light sleep exit and entry bend pitch and level for a few ms)
-void Peripherals::tetris(const Cancel& cancel) {
-  Speaker speaker;
+void Speaker::tetris(const Cancel& cancel) {
+  Tone tone;
   constexpr int kWholeNote = 60'000 * 4 / kTempo; // In ms
 
   for (size_t i = 0; i < std::size(kMelody) && !cancel; i += 2) {
@@ -247,10 +225,10 @@ void Peripherals::tetris(const Cancel& cancel) {
     Watchdog::feed(); // The song runs past the wake limit, one note at a time
 
     // we only play the note for 90% of the duration, leaving 10% as a pause
-    speaker.set(kMelody[i]);
+    tone.set(kMelody[i]);
     delay(ms * 9 / 10);
 
-    speaker.set(0);
+    tone.set(0);
     delay(ms / 10);
   }
 }

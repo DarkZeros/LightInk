@@ -24,12 +24,15 @@ set(srcs
     main.cpp
     display.cpp
     display_draw.cpp
-    battery.cpp
+    battery_read.cpp
+    battery_estimate.cpp
     core.cpp
+    core_wifi.cpp
     power.cpp
     light.cpp
     touch.cpp
-    peripherals.cpp
+    speaker.cpp
+    vibrator.cpp
     beep.cpp
     alarm.cpp
     time.cpp
@@ -55,6 +58,8 @@ set(srcs
 
     gps.cpp
     radio.cpp
+    radio_lora.cpp
+    radio_ook.cpp
 )
 
 if(IDF_TARGET STREQUAL "esp32")

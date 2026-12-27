@@ -1,7 +1,8 @@
 #include "core.h"
 #include "light.h"
 #include "touch.h"
-#include "peripherals.h"
+#include "speaker.h"
+#include "vibrator.h"
 #include "hardware.h"
 #include "settings.h"
 #include "ble.h"
@@ -225,19 +226,19 @@ UI::Any Core::generateMenus() {
     UI::Menu{"Test", {
       UI::Action{"Vib 2x75ms", [&]{
         mTasks.emplace_back(std::async(std::launch::async, []{
-          Peripherals::vibrator({75, 75, 75});
+          Vibrator::play({75, 75, 75});
         }));
       }},
       UI::Action{"Vib 200ms", [&]{
         mTasks.emplace_back(std::async(std::launch::async, []{
-          Peripherals::vibrator({200});
+          Vibrator::play({200});
         }));
       }},
       UI::Action{"Beep", [&]{
         mTasks.emplace_back(std::async(std::launch::async, Beep::preview, mNow.Hour));
       }},
       UI::Action{"Tetris Sound", [&]{
-        runCancellable("Playing Tetris\nBACK to cancel", Peripherals::tetris);
+        runCancellable("Playing Tetris\nBACK to cancel", Speaker::tetris);
       }},
       UI::Action{"Lora Start Rcv", [&]{
         mTasks.emplace_back(std::async(std::launch::async, [&]{
@@ -274,7 +275,7 @@ UI::Any Core::generateMenus() {
           auto vibrate = std::async(std::launch::async, [&]{
             for (auto i=0; i<10 && !cancel; i++) {
               delay(1300);
-              Peripherals::vibrator({70});
+              Vibrator::play({70});
             }
           });
           auto light = std::async(std::launch::async, [&]{
@@ -284,7 +285,7 @@ UI::Any Core::generateMenus() {
             }
             Light::off();
           });
-          Peripherals::tetris(cancel);
+          Speaker::tetris(cancel);
         });
       }},
     }},

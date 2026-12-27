@@ -7,8 +7,9 @@
 
 #include "Arduino.h"
 
-#include "peripherals.h"
+#include "cancel.h"
 #include "settings.h"
+#include "vibrator.h"
 #include "watchdog.h"
 
 #include <magic_enum.hpp>
@@ -100,7 +101,7 @@ void Alarm::ring(const Cancel& cancel) const {
     if (mVib) {
         vibration = std::async(std::launch::async, [&]{
             while (!stop) {
-                Peripherals::vibrator({200, 150, 200});
+                Vibrator::play({200, 150, 200});
                 delay(650);
             }
         });

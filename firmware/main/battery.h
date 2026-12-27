@@ -6,7 +6,6 @@
 
 #include <array>
 #include <time.h>
-#include <utility>
 
 struct BatterySettings {
     // Scaler is later divided by "64", calibrate for each HW
@@ -30,26 +29,6 @@ struct BatterySettings {
     uint8_t mMinuteTick : 6;*/
 };
 
-// Resting voltage of a 4.2 V LiPo: the watch draws microamps, the cell never sags
-RTC_RODATA_ATTR constexpr std::array<std::pair<uint8_t, uint16_t>, 16> kLipoVolt2Perc = {{
-    {0, 0},
-    {0, 3300},
-    {3, 3500},
-    {5, 3600},
-    {10, 3685},
-    {15, 3710},
-    {20, 3735},
-    {30, 3770},
-    {40, 3785},
-    {50, 3812},
-    {60, 3875},
-    {70, 3935},
-    {80, 3997},
-    {90, 4076},
-    {100, 4170},
-    {100, 6000}
-}};
-
 /* This class handles the reading and estimating battery capacity
 ** It can also guess the power usage and the reminaing battery time
 */
@@ -63,7 +42,7 @@ public:
     // Measures into the running average and returns it, in mV. The scale is the one of
     // the current rail, so not while it ramps
     static uint16_t measure(BatterySettings& settings);
-    static uint16_t percent(uint16_t voltage); // In fixed point 0.0% units
+    static uint16_t percent(uint16_t voltage); // battery_estimate.cpp, in fixed point 0.0% units
 
     const uint16_t mCurVoltage; // In mV
     const uint16_t mCurPercent; // In fixed point 0.0% units

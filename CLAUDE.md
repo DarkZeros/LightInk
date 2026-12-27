@@ -28,7 +28,7 @@ Other useful `idf.py` commands: `idf.py build`, `idf.py flash`, `idf.py monitor`
 
 ### Targets and config
 
-- Two targets: **esp32** (boards v1–v5, picked by `CONFIG_LIGHTINK_HW_VERSION`, default 4) and **esp32s3** (current WIP board, v10). Per-target defaults live in `sdkconfig.defaults.esp32` / `sdkconfig.defaults.esp32s3`; the active config is `sdkconfig` (gitignored, regenerated).
+- Two targets: **esp32** (boards v1–v5, picked by `CONFIG_LIGHTINK_HW_VERSION`, default 4) and **esp32s3** (v10). The v4 and v5 boards are the primary ones: decide size, speed and power on them. The S3 has to keep building, but it isn't a production target. Per-target defaults live in `sdkconfig.defaults.esp32` / `sdkconfig.defaults.esp32s3`; the active config is `sdkconfig` (gitignored, regenerated).
 - The V5 board (ESP32-PICO-V3, chip v3.0) builds with the `sdkconfig.defaults.v5` overlay, in its own build dir: `idf.py -B build/v5 -D SDKCONFIG=build/v5/sdkconfig -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.v5" build`.
 - Partition table is custom (`partitions.csv`): two 1.5M OTA slots and no factory, `ota_0` boots when `otadata` is blank.
 - `main/secrets.cpp` is **gitignored** — it defines `kWifiNetworks` and `kSignals` (declared in `main/secrets.h`) and holds the real WiFi passwords and radio codes. `main/CMakeLists.txt` creates it from the tracked `main/secrets.default.cpp` (placeholders) when it is missing and never overwrites it. When `secrets.h` changes, update `secrets.default.cpp` in the same commit: it is not compiled once a local `secrets.cpp` exists.
@@ -60,7 +60,7 @@ All board revisions (v1–v4 PICO-D4, v5 PICO-V3, v10 ESP32-S3) are `constexpr s
 
 ### Subsystems (one class each, all owned by `Core`)
 
-`Time`, `Battery`, `Spi`, `Radio` (LoRa/GPS-signal via RadioLib), `Display`, `Gps`, `Touch` (capacitive pads, not buttons). Peripherals (speaker, vibrator) are free functions in `Peripherals::`. `Power::Lock` is an RAII guard that reference-counts which subsystems need the boosted power rail. `Light::` controls the backlight LED.
+`Time`, `Battery`, `Spi`, `Radio` (LoRa/GPS-signal via RadioLib), `Display`, `Gps`, `Touch` (capacitive pads, not buttons). `Speaker::play()` and `Vibrator::play()` are static, block until the end and run one at a time; the sounds are in `Beep::`. `Power::Lock` is an RAII guard that reference-counts which subsystems need the boosted power rail. `Light::` controls the backlight LED.
 
 ### The UI/menu system — `main/ui.h`, `main/menus.cpp`
 
@@ -80,7 +80,7 @@ The watch is the BLE **central** (NimBLE), the Android app the peripheral that a
 
 ### Networking
 
-WiFi/NTP/geolocation live in `Core::NTPSync()` (`core.cpp`): connects via credentials in `secrets.cpp`, syncs SNTP (`pool.ntp.org`), and fetches lat/lon + timezone offset from `ip-api.com`. WiFi is only powered on transiently because it is expensive.
+WiFi/NTP/geolocation live in `Core::NTPSync()` (`core_wifi.cpp`): connects via credentials in `secrets.cpp`, syncs SNTP (`pool.ntp.org`), and fetches lat/lon + timezone offset from `ip-api.com`. WiFi is only powered on transiently because it is expensive.
 
 ## Conventions
 

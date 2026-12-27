@@ -1,7 +1,8 @@
 #include "beep.h"
+#include "cancel.h"
 #include "notes.h"
-#include "peripherals.h"
 #include "settings.h"
+#include "speaker.h"
 
 #include <string_view>
 #include <vector>
@@ -83,14 +84,14 @@ constexpr Note kTick[] = {{kHigh, 20}};
 void hourlyBeep(int hour) {
   const int hour12 = (hour + 11) % 12 + 1;
   switch (kSettings.mHourly.mSound) {
-  case Sound::Chirp: return Peripherals::speaker(kChirp);
-  case Sound::Cuckoo: return Peripherals::speaker(kCuckoo);
-  case Sound::Chime: return Peripherals::speaker(kChime);
-  case Sound::Roman: return Peripherals::speaker(romanPattern(hour12));
-  case Sound::Binary: return Peripherals::speaker(binaryPattern(hour12));
-  case Sound::Bells: return Peripherals::speaker(bellsPattern(hour));
+  case Sound::Chirp: return Speaker::play(kChirp);
+  case Sound::Cuckoo: return Speaker::play(kCuckoo);
+  case Sound::Chime: return Speaker::play(kChime);
+  case Sound::Roman: return Speaker::play(romanPattern(hour12));
+  case Sound::Binary: return Speaker::play(binaryPattern(hour12));
+  case Sound::Bells: return Speaker::play(bellsPattern(hour));
   case Sound::Casio:
-  default: return Peripherals::speaker(kCasio);
+  default: return Speaker::play(kCasio);
   }
 }
 
@@ -102,12 +103,12 @@ void preview(int hour) {
 
 void alarm(AlarmSound sound, const Cancel& cancel) {
   switch (sound) {
-  case AlarmSound::Casio: return Peripherals::speaker(kCasioAlarm);
-  case AlarmSound::Chirp: return Peripherals::speaker(kChirp);
-  case AlarmSound::Cuckoo: return Peripherals::speaker(kCuckoo);
-  case AlarmSound::Chime: return Peripherals::speaker(kChime);
-  case AlarmSound::Siren: return Peripherals::speaker(kSiren);
-  case AlarmSound::Tetris: return Peripherals::tetris(cancel);
+  case AlarmSound::Casio: return Speaker::play(kCasioAlarm);
+  case AlarmSound::Chirp: return Speaker::play(kChirp);
+  case AlarmSound::Cuckoo: return Speaker::play(kCuckoo);
+  case AlarmSound::Chime: return Speaker::play(kChime);
+  case AlarmSound::Siren: return Speaker::play(kSiren);
+  case AlarmSound::Tetris: return Speaker::tetris(cancel);
   case AlarmSound::Off: return;
   }
 }
@@ -120,8 +121,7 @@ void previewAlarm(AlarmSound sound) {
 }
 
 void beep() {
-  Peripherals::speaker(kTick);
+  Speaker::play(kTick);
 }
 
 } // namespace Beep
-

@@ -4,7 +4,7 @@
 
 class Cancel;
 
-// The sounds of the watch, played with Peripherals::speaker()
+// The sounds of the watch, played with Speaker::play()
 namespace Beep {
 
 // Hourly chime. The names are shown on the menu as they are written here.

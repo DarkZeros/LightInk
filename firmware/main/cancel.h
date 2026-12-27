@@ -2,9 +2,6 @@
 
 #include <atomic>
 #include <functional>
-#include <initializer_list>
-#include <span>
-#include <inttypes.h>
 
 // Asks a long running job to end early. The job reads it only when it is awake anyway,
 // and each read also runs the owner's check (e.g. a touch poll), so nothing has to wake
@@ -24,18 +21,4 @@ public:
 private:
     mutable std::atomic<bool> mCancelled{false};
     std::function<bool()> mCheck;
-};
-
-// A frequency for some time, 0 Hz is silence
-struct Note {
-    uint16_t mHz, mMs;
-};
-
-/* Helper class to handle extra peripherals that need active CPU control, buzz, speaker
- */
-struct Peripherals {
-    static void vibrator(std::initializer_list<uint16_t> pattern); // On, off, on, ... in ms
-    static void speaker(std::span<const Note> pattern);
-
-    static void tetris(const Cancel& cancel);
 };

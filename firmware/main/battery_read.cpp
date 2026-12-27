@@ -103,13 +103,3 @@ Battery::Battery(BatterySettings& settings)
     }
     return av;
 }
-
-[[gnu::flatten]] uint16_t RTC_IRAM_ATTR Battery::percent(uint16_t voltage) {
-    // Between two entries always, also for a reading outside the table
-    auto it = kLipoVolt2Perc.begin() + 1;
-    while (it != kLipoVolt2Perc.end() - 1 && it->second < voltage)
-        it++;
-    return (
-        (voltage - (it-1)->second) * it->first + (it->second - voltage) * (it-1)->first) * 10
-         / (it->second - (it-1)->second);
-}
