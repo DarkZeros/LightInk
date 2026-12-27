@@ -279,7 +279,7 @@ Core::Core()
             return 5;
         } else if (mBattery.mCurPercent < 200) {
             return 4;
-        } else if (mBattery.mCurPercent < 500) {
+        } else if (mBattery.mCurPercent < 250) {
             return 2;
         }
         return 1;

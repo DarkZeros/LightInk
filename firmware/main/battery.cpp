@@ -1,6 +1,8 @@
 #include "battery.h"
 #include "power.h"
 
+#include <utility>
+
 #if CONFIG_IDF_TARGET_ESP32
 #include "esp_adc/adc_cali_scheme.h"
 #include "hal/adc_ll.h"
@@ -17,10 +19,16 @@ static_assert(HW::kAdcPin == 34, "GPIO34 is ADC1 channel 6");
 
 // IDF's calibration (eFuse line + LUT) every kStep, for the wake stub: linear in between
 constexpr uint32_t kStep = 64;
-RTC_DATA_ATTR uint16_t kRawToMv[4096 / kStep + 1]{};
+RTC_DATA_ATTR uint16_t kRawToMv[2][4096 / kStep + 1]{}; // Low rail, high rail
+
+// The ADC isn't linear at the 1.9 V rail: the mV it reads there and the right ones.
+// Measured on a v4, battery from 2.6 to 4.2 V
+constexpr std::pair<uint16_t, uint16_t> kLowRail[] = {
+    {0, 0}, {1303, 1707}, {1714, 2077}, {1930, 2223}, {2193, 2378},
+    {2551, 2564}, {2655, 2628}, {2753, 2741}, {2795, 2838}, {3300, 3400}};
 
 void loadCalibration() {
-    if (kRawToMv[0])
+    if (kRawToMv[0][0])
         return; // Kept since the cold boot
     adc_cali_line_fitting_config_t config{};
     config.unit_id = ADC_UNIT_1;
@@ -29,10 +37,15 @@ void loadCalibration() {
     config.default_vref = 1100;
     adc_cali_handle_t handle;
     ESP_ERROR_CHECK(adc_cali_create_scheme_line_fitting(&config, &handle));
-    for (uint32_t i = 0; i < std::size(kRawToMv); i++) {
+    auto low = std::begin(kLowRail) + 1;
+    for (uint32_t i = 0; i < std::size(kRawToMv[0]); i++) {
         int mv = 0;
         adc_cali_raw_to_voltage(handle, i * kStep, &mv);
-        kRawToMv[i] = mv;
+        kRawToMv[1][i] = mv;
+        while (low != std::end(kLowRail) - 1 && low->first < mv)
+            low++;
+        const auto [read, right] = low[-1];
+        kRawToMv[0][i] = right + (mv - read) * (low->second - right) / (low->first - read);
     }
     adc_cali_delete_scheme_line_fitting(handle);
 }
@@ -55,7 +68,7 @@ void loadCalibration() {
     const uint32_t raw = adc_oneshot_ll_get_raw_result(ADC_UNIT_1);
     sar_ctrl_ll_set_power_mode(SAR_CTRL_LL_POWER_OFF); // As IDF leaves it for deep sleep
 
-    const uint16_t* mv = kRawToMv + raw / kStep;
+    const uint16_t* mv = kRawToMv[Power::current()] + raw / kStep;
     return mv[0] + (mv[1] - mv[0]) * (raw % kStep) / kStep;
 }
 #else
