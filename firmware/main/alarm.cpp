@@ -7,7 +7,7 @@
 
 #include "Arduino.h"
 
-#include "cancel.h"
+#include "task.h"
 #include "settings.h"
 #include "vibrator.h"
 #include "watchdog.h"
@@ -99,7 +99,7 @@ void Alarm::ring(const Cancel& cancel) const {
 
     std::future<void> vibration;
     if (mVib) {
-        vibration = std::async(std::launch::async, [&]{
+        vibration = Task::run([&]{
             while (!stop) {
                 Vibrator::play({200, 150, 200});
                 delay(650);

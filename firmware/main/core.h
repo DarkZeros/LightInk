@@ -17,7 +17,7 @@
 #include "ui.h"
 #include "secrets.h"
 #include "time.h"
-#include "cancel.h"
+#include "task.h"
 
 /* This is the primary class of the project.
  * It has the entry point from deepsleep as well as all

@@ -23,7 +23,7 @@
 #include "nimble/nimble_port_freertos.h"
 #include "services/gap/ble_svc_gap.h"
 
-#include "cancel.h"
+#include "task.h"
 #include "power.h"
 #include "settings_table.h"
 #include "storage.h"

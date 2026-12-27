@@ -84,7 +84,7 @@ WiFi/NTP/geolocation live in `Core::NTPSync()` (`core_wifi.cpp`): connects via c
 
 ## Conventions
 
-- **C++23**, `-fpermissive -Wno-volatile`, size-optimized (`-Os`). Uses `magic_enum`, `fmt`, `std::optional`, `std::variant`, `std::future`/`std::async` (deferred + async launch) heavily.
+- **C++23**, `-fpermissive -Wno-volatile`, size-optimized (`-Os`). Uses `magic_enum`, `fmt`, `std::optional`, `std::variant`, `std::future` heavily. Background jobs go through `Task::run()` (`task.h`) instead of `std::async`, which compiles its machinery again for each lambda.
 - Member fields use an `m`-prefix (`mTime`, `mDisplay`); compile-time constants use a `k`-prefix (`kSettings`, `kDSState`, `kMaxTimeGpsOn`).
 - Dependencies are managed two ways: git submodules under `firmware/components/` (see `.gitmodules`: WiFiManager, Adafruit GFX/BusIO, NTPClient, Time, ArduinoJson, ArduinoNvs, magic_enum, sunset, RadioLib) and IDF Component Manager entries in `main/idf_component.yml` (`espressif/fmt`, `espressif/arduino-esp32`). New `main/` source files must be added to the `srcs` list in `main/CMakeLists.txt`.
 - The Arduino core is `espressif/arduino-esp32` 4.0.0 from the component registry. `sdkconfig.defaults` holds the settings common to both targets, including `CONFIG_ARDUINO_SELECTIVE_COMPILATION` and the list of Arduino libraries left out.

@@ -163,7 +163,7 @@ Core::Core()
 
     // Check GPS on a background task
     if (HW::kHasGps && mGps.isOn() && !mGps.mData.mLocation) {
-        mTasks.emplace_back(std::async(std::launch::async, [&]{
+        mTasks.emplace_back(Task::run([&]{
             mGps.read();
             if (const auto& datetime = mGps.mData.mDateTime) {
                 mTime.setTime(datetime->mElements, true);
@@ -232,10 +232,10 @@ Core::Core()
         && mNow.Hour <= kSettings.mHourly.mLast)
     {
         if (kSettings.mHourly.mBeep) {
-            mTasks.emplace_back(std::async(std::launch::async, Beep::hourlyBeep, mNow.Hour));
+            mTasks.emplace_back(Task::run([hour = mNow.Hour]{ Beep::hourlyBeep(hour); }));
         }
         if (kSettings.mHourly.mVib) {
-            mTasks.emplace_back(std::async(std::launch::async, []{
+            mTasks.emplace_back(Task::run([]{
                 Vibrator::play({50, 75, 50});
             }));
         }
@@ -435,7 +435,7 @@ bool Core::runCancellable(std::string_view msg, std::function<void(const Cancel&
     // and entry glitches a playing tone. The touch status latches, so the job's own
     // reads of cancel find a BACK press made while it slept
     const Cancel cancel{[this, buttons]{ return (mTouch.poll() & buttons) != 0; }};
-    auto task = std::async(std::launch::async, [&]{ job(cancel); });
+    auto task = Task::run([&]{ job(cancel); });
     progress(msg);
     task.get();
     kSettings.mUi.mPopup.reset();
@@ -507,7 +507,7 @@ const UI::Any& Core::findUi() {
 
 void Core::handleTouch() {
     if (kSettings.mTouch.mHaptic)
-        mTasks.emplace_back(std::async(std::launch::async, []{
+        mTasks.emplace_back(Task::run([]{
             Vibrator::play({25});
     }));
 
@@ -523,7 +523,7 @@ void Core::handleTouch() {
 
     // Sound feedback on the menus, and for the press that enters them
     if (kSettings.mTouch.mBeep && (ui.mDepth >= 0 ? btn != Touch::NONE : btn == Touch::MENU))
-        mTasks.emplace_back(std::async(std::launch::async, Beep::beep));
+        mTasks.emplace_back(Task::run(Beep::beep));
 
     // A popup swallows the press, any button dismisses it (on the watchface as well)
     if (ui.mPopup) {

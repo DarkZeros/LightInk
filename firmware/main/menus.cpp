@@ -66,8 +66,9 @@ Ble::Watch Core::bleWatch() const {
 void Core::pairPhone() {
   const Cancel cancel{[this]{ return (mTouch.poll() & Touch::BACK) != 0; }};
   std::atomic<int32_t> code{-1};
-  auto job = std::async(std::launch::async, [&]{
-    return Ble::pair(bleWatch(), cancel, [&](uint32_t c){ code = c; });
+  auto result = BleResult::Failed;
+  auto job = Task::run([&]{
+    result = Ble::pair(bleWatch(), cancel, [&](uint32_t c){ code = c; });
   });
   progress("Pairing\nIn the app\ntap Pair\nBACK cancels");
   // The code comes from the radio task once the phone is found, the phone then asks
@@ -82,7 +83,7 @@ void Core::pairPhone() {
       progress(msg);
     }
   }
-  const auto result = job.get();
+  job.get();
   if (result == BleResult::Cancelled)
     kSettings.mUi.mPopup.reset();
   else if (result == BleResult::Synced)
@@ -109,7 +110,7 @@ UI::Any Core::generateMenus() {
   alarms.reserve(kSettings.mAlarms.size());
   for (auto& alarm : kSettings.mAlarms) {
     alarms.emplace_back(UI::AlarmEdit{"Alarm " + std::to_string(alarms.size() + 1), alarm, mTime, [this, &alarm]{
-      mTasks.emplace_back(std::async(std::launch::async, Beep::previewAlarm, alarm.mSound));
+      mTasks.emplace_back(Task::run([sound = alarm.mSound]{ Beep::previewAlarm(sound); }));
     }});
   }
 
@@ -155,7 +156,7 @@ UI::Any Core::generateMenus() {
             auto& sound = kSettings.mHourly.mSound;
             constexpr auto count = magic_enum::enum_count<Beep::Sound>();
             sound = magic_enum::enum_value<Beep::Sound>((magic_enum::enum_index(sound).value_or(0) + 1) % count);
-            mTasks.emplace_back(std::async(std::launch::async, Beep::preview, mNow.Hour));
+            mTasks.emplace_back(Task::run([hour = mNow.Hour]{ Beep::preview(hour); }));
             regenerateMenus(); // For the name of the entry
           }},
         }}},
@@ -225,28 +226,28 @@ UI::Any Core::generateMenus() {
     UI::Menu{"Radio", buildRadios()},
     UI::Menu{"Test", {
       UI::Action{"Vib 2x75ms", [&]{
-        mTasks.emplace_back(std::async(std::launch::async, []{
+        mTasks.emplace_back(Task::run([]{
           Vibrator::play({75, 75, 75});
         }));
       }},
       UI::Action{"Vib 200ms", [&]{
-        mTasks.emplace_back(std::async(std::launch::async, []{
+        mTasks.emplace_back(Task::run([]{
           Vibrator::play({200});
         }));
       }},
       UI::Action{"Beep", [&]{
-        mTasks.emplace_back(std::async(std::launch::async, Beep::preview, mNow.Hour));
+        mTasks.emplace_back(Task::run([hour = mNow.Hour]{ Beep::preview(hour); }));
       }},
       UI::Action{"Tetris Sound", [&]{
         runCancellable("Playing Tetris\nBACK to cancel", Speaker::tetris);
       }},
       UI::Action{"Lora Start Rcv", [&]{
-        mTasks.emplace_back(std::async(std::launch::async, [&]{
+        mTasks.emplace_back(Task::run([&]{
           mRadio.startReceive();
         }));
       }},
       UI::Action{"Light toggle", [&]{
-        mTasks.emplace_back(std::async(std::launch::async, []{
+        mTasks.emplace_back(Task::run([]{
           Light::toggle();
         }));
       }},
@@ -272,13 +273,13 @@ UI::Any Core::generateMenus() {
       }},
       UI::Action{"Parallel All", [&]{
         runCancellable("Parallel test\nBACK to cancel", [](const Cancel& cancel){
-          auto vibrate = std::async(std::launch::async, [&]{
+          auto vibrate = Task::run([&]{
             for (auto i=0; i<10 && !cancel; i++) {
               delay(1300);
               Vibrator::play({70});
             }
           });
-          auto light = std::async(std::launch::async, [&]{
+          auto light = Task::run([&]{
             for (auto i=0; i<30 && !cancel; i++) {
               delay(1000);
               Light::toggle();
