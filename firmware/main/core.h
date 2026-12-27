@@ -39,7 +39,7 @@ public:
     // the job has ended, true if it was cancelled
     bool runCancellable(std::string_view msg, std::function<void(const Cancel&)> job,
                         int buttons = Touch::BACK);
-    const UI::Any& findUi() const;
+    const UI::Any& findUi();
     UI::Any generateMenus();
     void regenerateMenus() { mUi.emplace(generateMenus()); };
     void setNextUpdate(uint32_t seconds); // The soonest one counts, any task can call it
@@ -63,7 +63,7 @@ public:
     Touch mTouch;
 
     const tmElements_t& mNow;
-    std::optional<UI::Any> mUi; // optional to allow re-generation of complex type
+    std::optional<UI::Any> mUi; // Built when a menu is open, findUi(): not on the watchface
 
     static constexpr uint32_t kNoUpdate = UINT32_MAX;
     std::atomic<uint32_t> mNextUpdate {kNoUpdate}; // Seconds until the next full wake

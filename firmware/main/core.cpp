@@ -156,7 +156,6 @@ Core::Core()
 , mDisplay{}
 , mTouch{kSettings.mTouch}
 , mNow{mTime.getElements()}
-, mUi{generateMenus()}
 {
     // Location may have been obtained by other means (NTP), GPS is not needed anymore
     if (HW::kHasGps && mGps.isOn() && mGps.mData.mLocation)
@@ -480,7 +479,10 @@ void Core::ringAlarms() {
     }
 }
 
-const UI::Any& Core::findUi() const {
+const UI::Any& Core::findUi() {
+    if (!mUi)
+        regenerateMenus();
+
     // Find current UI element in view by recursively finding deeper elements
     const UI::Any* item = &*mUi;
     for (auto i=0; i < kSettings.mUi.mDepth; i++) {
