@@ -243,13 +243,16 @@ void RTC_IRAM_ATTR wake_stub_deepsleep(void)
   gpio_mode_output<HW::Display::Res>();
   GPIO_OUTPUT_SET(HW::Display::Res, 0);
   // Draw the battery inside the reset time, the rail is ramping
+  constexpr uint32_t kResetUs = 1'000;
   const auto resetStart = esp_cpu_get_cycle_count();
   if (battery != last.mBattery) {
     last.mBattery = battery;
     drawBattery(battery);
     kDSState.redrawBattery = true;
   }
-  while (esp_cpu_get_cycle_count() - resetStart < 1'000 * esp_rom_get_cpu_ticks_per_us()); // HW 10 suspiciusly is 2X this time ? CHECK!
+  const uint32_t drawUs = (esp_cpu_get_cycle_count() - resetStart) / esp_rom_get_cpu_ticks_per_us();
+  if (drawUs < kResetUs)
+    esp_rom_delay_us(kResetUs - drawUs);
   GPIO_OUTPUT_SET(HW::Display::Res, 1);
 #if (HW_VERSION >= 10)
   SET_PERI_REG_MASK(RTC_CNTL_PAD_HOLD_REG, descRes.hold_force);
