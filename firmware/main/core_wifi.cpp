@@ -9,7 +9,7 @@
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
-#include <HTTPClient.h>
+#include <NetworkClientSecure.h>
 #include <WiFiManager.h>
 #include "esp_sntp.h"
 
@@ -81,46 +81,56 @@ static bool syncTime(Time& time, uint32_t timeoutMs = 5000)
     return sntpSynced;
 }
 
-// Every wait is bounded and only a complete reply changes anything: on most cold boots
-// the body never came, getString() waited 121 s with WiFi on (3.35 C, ~0.93 mAh,
-// measured 2026-11-17) and the empty parse set the timezone to UTC+0
-static bool fetchLocationTz(int16_t& minutesWest, std::optional<Gps::Data::Location>& loc)
+// httpGet() over HTTPS: links TLS in, ~73 KB of flash. ip-api.com needs a paid key for it
+constexpr bool kHttps = false;
+
+// The body of the reply, empty if it failed. Every wait is bounded: on most cold boots the
+// body never came, and WiFi stayed on for 121 s (3.35 C, ~0.93 mAh, measured 2026-11-17)
+template <bool Https>
+static std::string httpGet(const char* host, const char* path)
 {
     constexpr uint32_t kTimeoutMs = 3000;
-    HTTPClient http;
-    http.setConnectTimeout(kTimeoutMs);
-    http.setTimeout(kTimeoutMs);
-    http.begin("http://ip-api.com/json/?fields=lat,lon,offset");
+    std::conditional_t<Https, NetworkClientSecure, NetworkClient> client;
+    if constexpr (Https)
+        client.setInsecure(); // Doesn't check the certificate
 
-    // One call without a feed, longer than a wake's limit at worst: DNS (7 s per server),
-    // connect and headers
+    // One call without a feed, longer than a wake's limit at worst: DNS (7 s per server)
+    // and connect
     Watchdog::start(30'000);
-    const int code = http.GET();
+    const bool connected = client.connect(host, Https ? 443 : 80, kTimeoutMs);
     Watchdog::start();
-    if (code != 200) {
-        ESP_LOGE("Geo", "HTTP %d", code);
-        http.end();
-        return false;
-    }
+    if (!connected)
+        return {};
 
-    // The reply is ~40 bytes: read it with our own deadline, not the stream's
-    const int size = http.getSize(); // -1 without Content-Length
-    auto* const stream = http.getStreamPtr();
-    std::string body;
-    for (const uint32_t end = millis() + kTimeoutMs; millis() < end && body.size() < 512;) {
-        while (stream && stream->available() && body.size() < 512)
-            body += char(stream->read());
-        if ((size >= 0 && int(body.size()) >= size) || !http.connected())
+    // With HTTP/1.0 the reply isn't chunked, and ends when the server closes
+    client.printf("GET %s HTTP/1.0\r\nHost: %s\r\nConnection: close\r\n\r\n", path, host);
+    std::string reply;
+    for (const uint32_t start = millis(); millis() - start < kTimeoutMs && reply.size() < 1024;) {
+        while (client.available() && reply.size() < 1024)
+            reply += char(client.read());
+        if (!client.connected())
             break;
         Watchdog::feed();
         delay(10);
     }
-    http.end();
+
+    const auto headers = reply.find("\r\n\r\n");
+    if (headers == reply.npos || reply.find(" 200 ") > reply.find("\r\n")) {
+        ESP_LOGE("HTTP", "bad reply: %s", reply.substr(0, reply.find('\r')).c_str());
+        return {};
+    }
+    return reply.substr(headers + 4);
+}
+
+// Only a complete reply changes anything
+static bool fetchLocationTz(int16_t& minutesWest, std::optional<Gps::Data::Location>& loc)
+{
+    const auto body = httpGet<kHttps>("ip-api.com", "/json/?fields=lat,lon,offset");
 
     JsonDocument doc;
     const auto err = deserializeJson(doc, body);
     if (err || !doc["lat"].is<float>() || !doc["lon"].is<float>() || !doc["offset"].is<int>()) {
-        ESP_LOGE("Geo", "bad reply (%u of %d bytes): %s", unsigned(body.size()), size, err.c_str());
+        ESP_LOGE("Geo", "bad reply (%u bytes): %s", unsigned(body.size()), err.c_str());
         return false;
     }
 
