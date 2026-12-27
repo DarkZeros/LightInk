@@ -58,7 +58,6 @@ std::vector<Rect> DefaultWatchface::render() {
       uint8_t mYear{}, mMonth{}, mDay{};
       auto operator<=>(const Date&) const = default;
     } mDate;
-    uint16_t mBattery{};
   };
   Store& store = *reinterpret_cast<Store*>(last.mStore);
   assert(sizeof(Store) < sizeof(last.mStore));
@@ -160,13 +159,13 @@ std::vector<Rect> DefaultWatchface::render() {
   }
 
   // Battery
-  if (config.mBattery && (redraw || store.mBattery != mBattery.mCurPercent)) {
-    store.mBattery = mBattery.mCurPercent;
+  if (config.mBattery && (redraw || last.mBattery != mBattery.mCurPercent)) {
+    last.mBattery = mBattery.mCurPercent;
     mDisplay.setFont(NULL);
-    mDisplay.setCursor(85, 105);
+    mDisplay.setCursor(kBatteryX, kBatteryY);
     mDisplay.setTextSize(1);
     mDisplay.printf("%.1f%%", mBattery.mCurPercent * 0.1);
-    rects.emplace_back(75, 102, 45, 14);
+    rects.push_back(kBatteryRect);
   }
 
   // Lora!
@@ -184,6 +183,7 @@ std::vector<Rect> DefaultWatchface::render() {
     mDisplay.setCursor(27, mDisplay.getCursorY());
     mDisplay.printf("Freq: %f\n", pck->mFreqError);
     rects.emplace_back(20, 90, 160, 70);
+    last.mBattery = WatchfaceSettings::kNoBattery; // Covered, the wake stub must not draw on it
   }
 
   return rects;

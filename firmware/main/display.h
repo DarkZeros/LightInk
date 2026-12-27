@@ -41,7 +41,7 @@ extern void countRefresh(bool full); // After every 0x20 that refreshes, also in
 
 struct Rect {
   uint8_t x, y, w, h;
-  uint16_t size() const {return static_cast<uint16_t>(w)/8 * h; };
+  constexpr uint16_t size() const {return static_cast<uint16_t>(w)/8 * h; };
 };
 
 class Display : public Adafruit_GFX {

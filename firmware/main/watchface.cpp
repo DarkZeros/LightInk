@@ -97,6 +97,9 @@ void Watchface::draw() {
     copyCache2Buffer(cache.units(mNow.Minute % 10), cache.mUnits);
   };
 
+  if (!last.mValid)
+    last.mBattery = WatchfaceSettings::kNoBattery; // Until render() draws it
+
   // Common components
   auto composables = render();
   // ESP_LOGE("comp", "%d", composables.size());

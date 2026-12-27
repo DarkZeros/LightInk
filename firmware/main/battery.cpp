@@ -1,72 +1,102 @@
-
 #include "battery.h"
 #include "power.h"
 
-#include "esp_adc/adc_oneshot.h"
-
+#if CONFIG_IDF_TARGET_ESP32
+#include "esp_adc/adc_cali_scheme.h"
+#include "hal/adc_ll.h"
+#include "hal/dac_ll.h"
+#include "hal/sar_ctrl_ll.h"
+#else
 #include "Arduino.h"
+#endif
+
+namespace {
+#if CONFIG_IDF_TARGET_ESP32
+constexpr auto kChannel = ADC_CHANNEL_6;
+static_assert(HW::kAdcPin == 34, "GPIO34 is ADC1 channel 6");
+
+// IDF's calibration (eFuse line + LUT) every kStep, for the wake stub: linear in between
+constexpr uint32_t kStep = 64;
+RTC_DATA_ATTR uint16_t kRawToMv[4096 / kStep + 1]{};
+
+void loadCalibration() {
+    if (kRawToMv[0])
+        return; // Kept since the cold boot
+    adc_cali_line_fitting_config_t config{};
+    config.unit_id = ADC_UNIT_1;
+    config.atten = ADC_ATTEN_DB_12;
+    config.bitwidth = ADC_BITWIDTH_12;
+    config.default_vref = 1100;
+    adc_cali_handle_t handle;
+    ESP_ERROR_CHECK(adc_cali_create_scheme_line_fitting(&config, &handle));
+    for (uint32_t i = 0; i < std::size(kRawToMv); i++) {
+        int mv = 0;
+        adc_cali_raw_to_voltage(handle, i * kStep, &mv);
+        kRawToMv[i] = mv;
+    }
+    adc_cali_delete_scheme_line_fitting(handle);
+}
+
+// What adc_oneshot_read() does, for the wake stub: flatten inlines the HAL calls
+[[gnu::flatten]] uint32_t RTC_IRAM_ATTR readMilliVolts() {
+    sar_ctrl_ll_set_power_mode(SAR_CTRL_LL_POWER_ON);
+    adc_ll_hall_disable();
+    adc_ll_amp_disable();
+    dac_ll_sync_by_adc(false); // Or the conversion drives the DAC pins, one is the light
+    adc_ll_set_sar_clk_div(ADC_UNIT_1, ADC_LL_SAR_CLK_DIV_DEFAULT(ADC_UNIT_1));
+    adc_oneshot_ll_output_invert(ADC_UNIT_1, ADC_LL_DATA_INVERT_DEFAULT(ADC_UNIT_1));
+    adc_oneshot_ll_set_atten(ADC_UNIT_1, kChannel, ADC_ATTEN_DB_12);
+    adc_oneshot_ll_set_output_bits(ADC_UNIT_1, ADC_BITWIDTH_12);
+    adc_oneshot_ll_set_channel(ADC_UNIT_1, kChannel);
+    adc_ll_set_controller(ADC_UNIT_1, ADC_LL_CTRL_RTC);
+
+    adc_oneshot_ll_start(ADC_UNIT_1, true);
+    while (!adc_oneshot_ll_get_event(ADC_LL_EVENT_ADC1_ONESHOT_DONE));
+    const uint32_t raw = adc_oneshot_ll_get_raw_result(ADC_UNIT_1);
+    sar_ctrl_ll_set_power_mode(SAR_CTRL_LL_POWER_OFF); // As IDF leaves it for deep sleep
+
+    const uint16_t* mv = kRawToMv + raw / kStep;
+    return mv[0] + (mv[1] - mv[0]) * (raw % kStep) / kStep;
+}
+#else
+void loadCalibration() {}
+uint32_t readMilliVolts() { return analogReadMilliVolts(HW::kAdcPin); }
+#endif
+} // namespace
 
 Battery::Battery(BatterySettings& settings)
-: mSettings{settings}
-, mCurVoltage{readVoltageScaledAveraged()}
-, mCurPercent{percent()}
+: mCurVoltage{(loadCalibration(), measure(settings))}
+, mCurPercent{percent(mCurVoltage)}
 {
 }
 
-uint16_t Battery::readVoltageScaledAveraged() const {
-    // Perform N reads and average them
+[[gnu::flatten]] uint16_t RTC_IRAM_ATTR Battery::measure(BatterySettings& settings) {
+    // Perform N reads and average them. The battery voltage goes through a 1/2 divider,
+    // the scale takes care of it
     uint32_t total{};
-    for(auto i=0; i<mSettings.mSamples; i++) {
-        total += readVoltageScaled();
+    for(auto i=0; i<settings.mSamples; i++) {
+        total += readMilliVolts() * settings.mScales[Power::current()] / 64;
     }
-    total /= mSettings.mSamples;
+    total /= settings.mSamples;
     // The merge that data with the running average
-    auto& av = mSettings.mVoltage;
+    auto& av = settings.mVoltage;
     if (av == 0xFFFF) {
         // Still no average, use this value as starting point
         av = total;
     } else {
         // Signed and rounded: the average must not settle below the readings
-        const int diff = int(total) - av, n = mSettings.mAverages;
+        const int diff = int(total) - av, n = settings.mAverages;
         av += (diff + (diff < 0 ? -n : n) / 2) / n;
     }
     return av;
 }
 
-uint16_t Battery::readVoltageScaled() const {
-    // adc_oneshot_unit_handle_t adc_handle;
-    // adc_oneshot_unit_init_cfg_t init_config = {
-    //     .unit_id = ADC_UNIT_1,
-    //     .ulp_mode = ADC_ULP_MODE_DISABLE,
-    // };
-    // ESP_ERROR_CHECK(adc_oneshot_new_unit(&init_config, &adc_handle));
-    // adc_oneshot_chan_cfg_t config = {
-    //     .atten = ADC_ATTEN_DB_0,
-    //     .bitwidth = ADC_BITWIDTH_DEFAULT,
-    // };
-    // adc_unit_t unit;
-    // adc_channel_t channel;
-    // adc_oneshot_io_to_channel(HW::kAdcPin, &unit, &channel);
-    // ESP_ERROR_CHECK(adc_oneshot_config_channel(adc_handle, channel, &config));
-    // int reading;
-    // adc_oneshot_read(adc_handle, channel, &reading);
-
-    // //uint32_t reading = adc1_get_raw(HW::kAdcPin);
-    // //uint32_t voltage = adc_cali_raw_to_voltage(reading, adc_chars);
-    // return reading;
-
-    // Battery voltage goes through a 1/2 divider, we take care later of it
-    return analogReadMilliVolts(HW::kAdcPin) * mSettings.mScales[Power::current()] / 64;
-}
-
-uint16_t Battery::percent() const {
+[[gnu::flatten]] uint16_t RTC_IRAM_ATTR Battery::percent(uint16_t voltage) {
     // Between two entries always, also for a reading outside the table
-    auto it = std::lower_bound(kLipoVolt2Perc.begin() + 1, kLipoVolt2Perc.end() - 1,
-        std::pair<uint8_t, uint16_t>{0, mCurVoltage},
-        [](auto& a, auto& b) { return a.second < b.second; }
-    );
-    // ESP_LOGE("", "%d %d,  %d %d", (it-1)->first, (it-1)->second, it->first, it->second);
+    auto it = kLipoVolt2Perc.begin() + 1;
+    while (it != kLipoVolt2Perc.end() - 1 && it->second < voltage)
+        it++;
     return (
-        (mCurVoltage - (it-1)->second) * it->first + (it->second - mCurVoltage) * (it-1)->first) * 10
+        (voltage - (it-1)->second) * it->first + (it->second - voltage) * (it-1)->first) * 10
          / (it->second - (it-1)->second);
 }
