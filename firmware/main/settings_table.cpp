@@ -64,7 +64,6 @@ using Field = std::remove_cvref_t<T>;
 
 static_assert(std::is_trivially_copyable_v<decltype(Settings::mAlarms)>);
 static_assert(std::is_trivially_copyable_v<decltype(TouchSettings::mMap)>);
-static_assert(std::is_trivially_copyable_v<decltype(BatterySettings::mScales)>);
 
 bool allBelow(std::span<const uint8_t> d, uint8_t limit) {
     return std::all_of(d.begin(), d.end(), [&](uint8_t b) { return b < limit; });
@@ -119,10 +118,7 @@ constexpr Setting kAll[] = {
     ENUM(61, 0, "", "Menu touch cycles", mTouch.mCycles[0]),
     ENUM(62, 0, "", "Watchface touch cycles", mTouch.mCycles[1]),
     BLOB(63, "Touch pad map", mTouch.mMap, [](std::span<const uint8_t> d) { return allBelow(d, 4); }),
-    BLOB(64, "Battery scales", mBattery.mScales, nullptr),
-    NUM(65, Kind::Int, 0, "", "Battery samples", mBattery.mSamples, 1, 64),
-    NUM(66, Kind::Int, 0, "", "Battery averages", mBattery.mAverages, 1, 255),
-    // 67 was used, don't take it again
+    // 64 to 67 were used, don't take them again
 };
 
 #undef NUM

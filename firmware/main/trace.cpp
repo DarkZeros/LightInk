@@ -303,8 +303,8 @@ namespace Trace {
     p[8] = rail;
     p[9] = esp_wifi_get_mode(&wifiMode) == ESP_OK ? uint8_t(wifiMode) : 0xFF;
     p[10] = bt;
-    p[11] = uint8_t(kSettings.mBattery.mVoltage);
-    p[12] = uint8_t(kSettings.mBattery.mVoltage >> 8);
+    p[11] = uint8_t(kSettings.mBattery.voltage());
+    p[12] = uint8_t(kSettings.mBattery.voltage() >> 8);
     p[13] = sStalls;
     emit(kSleep, p, sizeof(p));
     sInApp = false;

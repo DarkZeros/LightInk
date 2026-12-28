@@ -2,23 +2,24 @@
 
 #include <utility>
 
-// Resting voltage of a 4.2 V LiPo: the watch draws microamps, the cell never sags
+// Resting voltage of the 1.2 mm 50 mAh LiPo at each %, measured in 20 steps of 45 s of load
+// and 8 min of rest. At 0% that load takes it under 3.1 V
 RTC_RODATA_ATTR constexpr std::array<std::pair<uint8_t, uint16_t>, 16> kLipoVolt2Perc = {{
     {0, 0},
-    {0, 3300},
-    {3, 3500},
-    {5, 3600},
-    {10, 3685},
-    {15, 3710},
-    {20, 3735},
-    {30, 3770},
-    {40, 3785},
-    {50, 3812},
-    {60, 3875},
-    {70, 3935},
-    {80, 3997},
-    {90, 4076},
-    {100, 4170},
+    {0, 3517},
+    {5, 3642},
+    {10, 3687},
+    {20, 3721},
+    {30, 3759},
+    {40, 3793},
+    {50, 3828},
+    {60, 3872},
+    {70, 3918},
+    {75, 3936},
+    {80, 3960},
+    {85, 4009},
+    {90, 4053},
+    {100, 4126},
     {100, 6000}
 }};
 

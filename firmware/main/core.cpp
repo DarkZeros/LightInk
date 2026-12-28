@@ -145,7 +145,7 @@ Core::Core()
     Ble::load();
 
     // This boot's reading used the wrong rail scale, the next wake starts the average
-    kSettings.mBattery.mVoltage = 0xFFFF;
+    kSettings.mBattery.mCount = 0;
 
     mGps.off();
     sBootSyncAt = mTime.getTimeval().tv_sec + kBootSyncWait;

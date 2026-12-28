@@ -150,6 +150,11 @@ void RTC_IRAM_ATTR wake_stub_deepsleep(void)
     }
     kDSState.displayBusy = false;
 
+    // Measure the battery for the next update while the rail is still at 3.3 V, steady
+    // since the refresh started
+    if constexpr (Battery::kInStub)
+      Battery::measure(kSettings.mBattery);
+
     // Go back to low power mode, since to update the RAM low power is enough
     Power::unlock(Power::Flag::Display);
     uSpi::init();
@@ -221,12 +226,9 @@ void RTC_IRAM_ATTR wake_stub_deepsleep(void)
 
   auto& last = kSettings.mWatchface.mLastDraw;
 
-  // Measure the battery while the rail is still steady: the ADC scale depends on it
   uint16_t battery = last.mBattery;
-  if constexpr (Battery::kInStub) {
-    if (battery != WatchfaceSettings::kNoBattery)
-      battery = Battery::percent(Battery::measure(kSettings.mBattery));
-  }
+  if (battery != WatchfaceSettings::kNoBattery)
+    battery = Battery::percent(kSettings.mBattery.voltage());
 
   // Turn on high power mode since it makes display use less power
   // Display boost uses -/+ 15 V, it is better 4V -> 3V -> 15V than 4V -> 1.9V -> 15V
