@@ -4,6 +4,7 @@
 
 #include <fmt/format.h>
 
+#include "battery_log.h"
 #include "driver/rtc_io.h"
 #include "soc/gpio_periph.h"
 #include "soc/io_mux_reg.h"
@@ -253,6 +254,9 @@ Core::Core()
     // Finish pending tasks, then setup touch
     finishTasks();
     mTouch.enable();
+
+    if constexpr (BatteryLog::kEnabled)
+        BatteryLog::save(mTime.getTimeval().tv_sec);
 
     // Settings to flash, at most hourly and only if changed: a time compare otherwise
     SettingsTable::save(mTime.getTimeval().tv_sec);

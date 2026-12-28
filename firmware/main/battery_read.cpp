@@ -1,4 +1,5 @@
 #include "battery.h"
+#include "battery_log.h"
 #include "power.h"
 
 #include <array>
@@ -111,7 +112,10 @@ Battery::Battery(BatterySettings& settings)
 void RTC_IRAM_ATTR Battery::measure(BatterySettings& settings) {
     constexpr int kFar = 60 * settings.kScale;
     auto& [average, count, far] = settings;
-    const int diff = batteryMv(raw()) * settings.kScale - average;
+    const uint32_t reading = raw();
+    if constexpr (BatteryLog::kEnabled)
+        BatteryLog::add(reading, Power::current());
+    const int diff = batteryMv(reading) * settings.kScale - average;
     if (count && (diff > kFar || diff < -kFar)) {
         // After a load it recovers in a minute or two. On or off the charger it stays
         if (++far < 3)

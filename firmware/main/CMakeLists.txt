@@ -26,6 +26,7 @@ set(srcs
     display_draw.cpp
     battery_read.cpp
     battery_estimate.cpp
+    battery_log.cpp
     core.cpp
     core_wifi.cpp
     power.cpp

@@ -11,6 +11,18 @@ config LIGHTINK_HW_VERSION
 
 endmenu
 
+menu "LightInk battery log"
+
+config LIGHTINK_BATTERY_LOG
+    bool "Save the raw battery readings to flash (calibration)"
+    default n
+    help
+        Every hour the readings since the last save go to the ota_1 slot, with room
+        for 128 days. Print them with tools/battery_log.py. Only with ota_1 unused:
+        it writes there, and never erases it.
+
+endmenu
+
 menu "LightInk debug trace"
 
 config LIGHTINK_TRACE
