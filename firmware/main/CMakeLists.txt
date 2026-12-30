@@ -99,11 +99,12 @@ target_compile_definitions(${bt_lib} PRIVATE MYNEWT_VAL_BLE_RESTART_PAIR=0)
 # with this wrap, which its IDE builds add and the IDF component doesn't
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_panic_handler")
 
-# IDF functions replaced by sleep_wrap.cpp
+# IDF functions replaced by sleep_wrap.cpp, and the BT patches ble.cpp adds to
 if(IDF_TARGET STREQUAL "esp32")
     target_link_libraries(${COMPONENT_LIB} INTERFACE
         "-Wl,--wrap=rtc_clk_cal"
         "-Wl,--wrap=esp_clk_slowclk_cal_set"
         "-Wl,--wrap=rtc_sleep_low_init"
+        "-Wl,--wrap=config_ble_funcs_reset"
     )
 endif()

@@ -36,6 +36,22 @@ extern "C" void ble_store_config_init(void);
 // a BLE library says it's in use
 extern "C" bool bleInUse(void) { return true; }
 
+#if CONFIG_IDF_TARGET_ESP32
+// The BT ROM makes a P-256 key pair for Bluetooth Classic at every controller start, even
+// in BLE only mode: 24 M instructions that the first HCI command waits for. Nothing here
+// uses it (NimBLE pairs with its own key), so its entry in the ROM function table does
+// nothing. The table is rebuilt at every start: change it after IDF's own patches
+extern "C" {
+using GenPublicKey = void (*)(void* secret, uint16_t msg, uint16_t task);
+extern GenPublicKey* r_modules_funcs_p; // The table, in RAM
+void __real_config_ble_funcs_reset(void);
+void __wrap_config_ble_funcs_reset(void) { // -Wl,--wrap in CMakeLists.txt
+    __real_config_ble_funcs_reset();
+    r_modules_funcs_p[25] = [](void*, uint16_t, uint16_t) {}; // r_ecc_gen_new_public_key
+}
+}
+#endif
+
 namespace Ble {
 namespace {
 
@@ -77,7 +93,7 @@ constexpr int kConnectMs = 1000;
 // the next sync; a phone that isn't there costs the stack start plus the scan
 constexpr int64_t kAutoScanUs = 300'000;
 // Hard cap of a background sync, from radio on to radio off, for a slow exchange.
-// Room for a phone found at the end of the scan: stack ~300 ms, scan 500 ms, then
+// Room for a phone found at the end of the scan: stack start, scan 300 ms, then
 // connecting (160-640 ms), encrypting (~120 ms) and the exchange (~250-450 ms)
 constexpr int64_t kAutoMaxUs = 1'800'000;
 constexpr int64_t kManualMaxUs = 10'000'000;
@@ -153,8 +169,7 @@ struct Session {
     int mRetries {0}; // Searches again after a failed connection, encryptions again
     int mTMtu {-1}, mTHandles {-1}, mTRead {-1}, mTSchema {-1}; // Exchange steps
 
-    // On the NimBLE host's core (1 on the ESP32, sdkconfig.defaults.esp32): enabling the
-    // controller keeps the calling task busy for ~240 ms, which on core 0 held up the
+    // On the NimBLE host's core (1 on the ESP32, sdkconfig.defaults.esp32), away from the
     // display draw of the main task
     void start() {
         xTaskCreatePinnedToCore([](void* arg) {

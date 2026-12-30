@@ -15,11 +15,11 @@ draw, so the frame and the hour beep already use the app's changes; the draw (~3
 and the beep come 0.3–0.8 s later (1.8 s at most):
 
 1. A continuous passive scan looks for the phone's advertisement. The stack takes
-   ~215 ms to come up: the session runs at 240 MHz (the BT lock holds the high rail it
-   needs), and the controller, the NimBLE host and the session task run on core 1 so a
+   ~65 ms to come up (expected, see *The controller's start*): the session runs at
+   240 MHz (the BT lock holds the high rail it needs), and the controller, the NimBLE host and the session task run on core 1 so a
    draw on core 0 isn't held up (the progress screens of *Sync now* and *Pair phone*).
 2. The scan lasts 300 ms. No phone heard: radio off, which costs the stack start plus
-   the scan (~0.5 s).
+   the scan (~0.4 s).
 3. When it was heard, the flags in the advertisement and the watch's own state decide
    whether a connection is needed at all. Nothing new on either side: radio off right
    away. The phone can't notice such an attempt: the watch counts it as *Seen*, the
@@ -269,6 +269,15 @@ The pairing key is a separate NVS key (`ble_peer`), written only when pairing.
 
 ## Power notes
 
+- **The controller's start** (ESP32): the BT ROM makes a P-256 key pair for Bluetooth
+  Classic each time the controller starts, even in BLE only mode (`r_lm_init`, the
+  Classic link manager), and the first HCI command waits for it. It is 24 M instructions
+  of software math (the ROM's own code run in QEMU), the ~235 ms at 160 MHz and ~150 ms
+  at 240 MHz measured below. NimBLE pairs with its own key and never asks for this one,
+  so `ble.cpp` skips it (`__wrap_config_ble_funcs_reset`). Expected per sync, no phone, from
+  the sections measured on 2026-11-17 (init 167 ms and 15.2 mC, scan 24.4 mC, session
+  44.4 mC at 240 MHz): ~375 ms and ~31 mC. **Not measured on the watch yet**, the times
+  and charges below are from before.
 - Session time per automatic attempt, measured (2026-11-14, final code): *Seen*
   240–370 ms (median ~320), *Synced* 500–780 ms (median ~580), *No phone* ~525 ms. A
   wake with a sync then ended with its display draw (~340 ms) most of the time, against
@@ -383,10 +392,8 @@ sync forced on every wake and scripted touches (trace build, rail held high):
   command (HCI Reset) waits 229 ms for the controller, so the host is up at ~275 ms
   (25 ms saved). The rest of the startup sequence takes ~30 ms. The same ~235 ms with
   the trace off, with modem sleep off, with software coexistence off and with the
-  32 kHz sleep clock: it is inside the closed controller library. It is CPU work:
-  ~520 ms at 80 MHz, ~150 ms at 240 MHz (stack up at ~585, ~300 and ~215 ms). Nothing
-  about it was found online (an esp32.com thread reports ~500 ms at 80 MHz, without
-  an answer).
+  32 kHz sleep clock. It is CPU work: ~520 ms at 80 MHz, ~150 ms at 240 MHz (stack up
+  at ~585, ~300 and ~215 ms), the Classic key pair of *The controller's start*.
 - **The controller held up the display draw**: it keeps the core it runs on busy, and
   the draw runs in the main task on core 0. Wake timings (normal build, a sync on every
   wake): without Bluetooth the draw took 6–322 ms and the watch slept at 325 ms; with
