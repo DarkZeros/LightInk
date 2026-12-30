@@ -15,9 +15,9 @@ draw, so the frame and the hour beep already use the app's changes; the draw (~3
 and the beep come 0.3–0.8 s later (1.8 s at most):
 
 1. A continuous passive scan looks for the phone's advertisement. The stack takes
-   ~65 ms to come up (expected, see *The controller's start*): the session runs at
-   240 MHz (the BT lock holds the high rail it needs), and the controller, the NimBLE host and the session task run on core 1 so a
-   draw on core 0 isn't held up (the progress screens of *Sync now* and *Pair phone*).
+   ~65 ms to come up (expected, see *The controller's start*). The controller, the
+   NimBLE host and the session task run on core 1 so a draw on core 0 isn't held up
+   (the progress screens of *Sync now* and *Pair phone*).
 2. The scan lasts 300 ms. No phone heard: radio off, which costs the stack start plus
    the scan (~0.4 s).
 3. When it was heard, the flags in the advertisement and the watch's own state decide
@@ -274,10 +274,17 @@ The pairing key is a separate NVS key (`ble_peer`), written only when pairing.
   Classic link manager), and the first HCI command waits for it. It is 24 M instructions
   of software math (the ROM's own code run in QEMU), the ~235 ms at 160 MHz and ~150 ms
   at 240 MHz measured below. NimBLE pairs with its own key and never asks for this one,
-  so `ble.cpp` skips it (`__wrap_config_ble_funcs_reset`). Expected per sync, no phone, from
-  the sections measured on 2026-11-17 (init 167 ms and 15.2 mC, scan 24.4 mC, session
-  44.4 mC at 240 MHz): ~375 ms and ~31 mC. **Not measured on the watch yet**, the times
-  and charges below are from before.
+  so `ble.cpp` skips it (`__wrap_config_ble_funcs_reset`). The sessions ran at 240 MHz
+  only to shorten this, now they stay at the default 160 MHz.
+  Expected per sync without a phone, taking that work out of the sections measured on
+  2026-11-17: ~375 ms, ~30 mC at 160 MHz (31 at 240). **Not measured on the watch yet**,
+  the times and charges below are from before.
+
+  | 2026-11-17, no phone | start | scan 300 ms | session |
+  |---|---|---|---|
+  | 240 MHz | 167 ms, 15.2 mC | 24.4 mC | 526 ms, 44.4 mC |
+  | 160 MHz | 243 ms, 21.6 mC | 23.6 mC | 605 ms, 50.2 mC |
+
 - Session time per automatic attempt, measured (2026-11-14, final code): *Seen*
   240–370 ms (median ~320), *Synced* 500–780 ms (median ~580), *No phone* ~525 ms. A
   wake with a sync then ended with its display draw (~340 ms) most of the time, against
@@ -405,14 +412,9 @@ sync forced on every wake and scripted touches (trace build, rail held high):
   times). 240 MHz from boot panicked on the low rail and ran fine with it high; 240 MHz
   for the session only (switched with `esp_pm_configure`) keeps the draw at ~330 ms.
   Switching only around `nimble_port_init` slowed the draw to ~450 ms, not adopted.
-  Without the boost (`kBoostMhz = 0`, 160 MHz): *Seen* ~400 ms instead of ~320,
-  *Synced* ~700 instead of ~580, a wake with a sync ~416 instead of ~338.
-- **Open: is 240 MHz worth its current?** 160 MHz is usually the best work per watt,
-  but the 85 ms it adds may cost more if the radio is already powered while the
-  controller starts. To measure with the power monitor (planned for the week of
-  2026-11-16): two builds, `kBoostMhz = 240` and `0`, each with a test patch making
-  `Ble::nextSyncIn()` return 5 (a full wake with a sync every 5 s), and a minute of
-  average current on each. Keep the one that draws less.
+  At 160 MHz: *Seen* ~400 ms instead of ~320, *Synced* ~700 instead of ~580, a wake
+  with a sync ~416 instead of ~338. All with the Classic key pair, which was most of the
+  difference: without it the sessions stay at 160 MHz.
 - **Connection interval**: with 7.5–15 ms allowed the controller used 15 ms; at 7.5 ms
   encrypting takes ~60 ms instead of ~118 and the exchange ~69 ms instead of ~110.
 - **Early encryption timeout**: in 13 of 14 and 2 of 27 forced syncs NimBLE reported
