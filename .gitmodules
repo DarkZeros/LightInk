@@ -32,3 +32,6 @@
 [submodule "components/radioLib/RadioLib"]
 	path = firmware/components/radioLib/RadioLib
 	url = https://github.com/jgromes/RadioLib
+[submodule "firmware/cell_scan/nomodem"]
+	path = firmware/cell_scan/nomodem
+	url = https://github.com/jonathanmuller/NoModem

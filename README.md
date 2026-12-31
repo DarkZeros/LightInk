@@ -85,6 +85,7 @@ lightink/
 ├── firmware/
 │   ├── main/         # The LightInk firmware code
 │   ├── components/   # Other components & subprojects used in the builds
+│   ├── cell_scan/    # A separate firmware: an LTE cell scanner (receive only) for the PICO-D4
 │   └── esp-idf/      # The ESP-IDF version used to build (stock upstream release)
 │   ...               # Other misc files like partitions / sdkconfig / ...
 │
