@@ -15,7 +15,7 @@ draw, so the frame and the hour beep already use the app's changes; the draw (~3
 and the beep come 0.3–0.8 s later (1.8 s at most):
 
 1. A continuous passive scan looks for the phone's advertisement. The stack takes
-   ~65 ms to come up (expected, see *The controller's start*). The controller, the
+   ~72 ms to come up (see *The controller's start*). The controller, the
    NimBLE host and the session task run on core 1 so a draw on core 0 isn't held up
    (the progress screens of *Sync now* and *Pair phone*).
 2. The scan lasts 300 ms. No phone heard: radio off, which costs the stack start plus
@@ -276,9 +276,20 @@ The pairing key is a separate NVS key (`ble_peer`), written only when pairing.
   at 240 MHz measured below. NimBLE pairs with its own key and never asks for this one,
   so `ble.cpp` skips it (`__wrap_config_ble_funcs_reset`). The sessions ran at 240 MHz
   only to shorten this, now they stay at the default 160 MHz.
-  Expected per sync without a phone, taking that work out of the sections measured on
-  2026-11-17: ~375 ms, ~30 mC at 160 MHz (31 at 240). **Not measured on the watch yet**,
-  the times and charges below are from before.
+  Measured on the watch on 2026-12-31, the four variants taking turns, 151 syncs, medians:
+
+  | | stack up | no phone | *Seen* | *Synced* | CPU, no phone |
+  |---|---|---|---|---|---|
+  | 240 MHz, with the key (before) | 217 ms | 525 ms | 343 ms | 568 ms | 203 ms |
+  | 160 MHz, with the key | 310 ms | 618 ms | 404 ms | 711 ms | 298 ms |
+  | 240 MHz, without | 61 ms | 369 ms | 211 ms | 480 ms | 47 ms |
+  | 160 MHz, without (now) | 72 ms | 381 ms | 172 ms | 470 ms | 61 ms |
+
+  *Seen* and *Synced* also depend on when the phone is heard: median 120 ms into the scan,
+  73 % within 150 ms, 94 % within 250 ms, 96 % within 300 ms (104 scans, app open).
+  At 160 MHz the encryption always takes its second try, at no cost in time. With the
+  currents below a sync without a phone takes ~30 mC now (44 before), not measured. The
+  times and charges below are from before.
 
   | 2026-11-17, no phone | start | scan 300 ms | session |
   |---|---|---|---|
