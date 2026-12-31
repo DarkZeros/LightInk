@@ -11,6 +11,7 @@
 #include "esp_log.h"
 #include "esp_random.h"
 #include "esp_timer.h"
+#include "esp_pm.h"
 #include "esp_rom_sys.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
@@ -647,9 +648,17 @@ private:
         return BleResult::Synced;
     }
 
+    // The CPU's clock while it only waits, most of a session. Work stays at the default
+    static void waitAtMhz(int mhz) {
+        const esp_pm_config_t pm = {
+            .max_freq_mhz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ, .min_freq_mhz = mhz, .light_sleep_enable = true};
+        esp_pm_configure(&pm);
+    }
+
     BleResult run() {
         const Power::Lock power(Power::Flag::BT);
         esp_rom_delay_us(3000); // Rail ramp, 2.1 ms worst case: NVS may write (storage.cpp)
+        waitAtMhz(80); // The least the radio allows
         const auto result = startStack() ? talk() : BleResult::Failed;
         mTTalked = ms();
         if (mConn != BLE_HS_CONN_HANDLE_NONE) {
@@ -658,6 +667,7 @@ private:
                 mTDisconnected = ms();
         }
         stopStack();
+        waitAtMhz(CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ); // As app_main() set it
         mTDone = ms();
         if constexpr (kLogSessions) {
             ESP_LOGE(TAG, "%s nvs %d init %d up %d scan %d found %d conn %d enc %d "

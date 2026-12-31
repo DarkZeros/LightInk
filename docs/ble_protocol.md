@@ -275,7 +275,8 @@ The pairing key is a separate NVS key (`ble_peer`), written only when pairing.
   of software math (the ROM's own code run in QEMU), the ~235 ms at 160 MHz and ~150 ms
   at 240 MHz measured below. NimBLE pairs with its own key and never asks for this one,
   so `ble.cpp` skips it (`__wrap_config_ble_funcs_reset`). The sessions ran at 240 MHz
-  only to shorten this, now they stay at the default 160 MHz.
+  only to shorten this, now they work at the default 160 MHz and wait at 80 MHz (the
+  waits are most of the scan; its saving isn't measured).
   Measured on the watch on 2026-12-31, the four variants taking turns, 151 syncs, medians:
 
   | | stack up | no phone | *Seen* | *Synced* | CPU, no phone |
@@ -283,7 +284,7 @@ The pairing key is a separate NVS key (`ble_peer`), written only when pairing.
   | 240 MHz, with the key (before) | 217 ms | 525 ms | 343 ms | 568 ms | 203 ms |
   | 160 MHz, with the key | 310 ms | 618 ms | 404 ms | 711 ms | 298 ms |
   | 240 MHz, without | 61 ms | 369 ms | 211 ms | 480 ms | 47 ms |
-  | 160 MHz, without (now) | 72 ms | 381 ms | 172 ms | 470 ms | 61 ms |
+  | 160 MHz, without | 72 ms | 381 ms | 172 ms | 470 ms | 61 ms |
 
   *Seen* and *Synced* also depend on when the phone is heard: median 120 ms into the scan,
   73 % within 150 ms, 94 % within 250 ms, 96 % within 300 ms (104 scans, app open). The
@@ -426,7 +427,7 @@ sync forced on every wake and scripted touches (trace build, rail held high):
   Switching only around `nimble_port_init` slowed the draw to ~450 ms, not adopted.
   At 160 MHz: *Seen* ~400 ms instead of ~320, *Synced* ~700 instead of ~580, a wake
   with a sync ~416 instead of ~338. All with the Classic key pair, which was most of the
-  difference: without it the sessions stay at 160 MHz.
+  difference: without it the sessions work at 160 MHz.
 - **Connection interval**: with 7.5–15 ms allowed the controller used 15 ms; at 7.5 ms
   encrypting takes ~60 ms instead of ~118 and the exchange ~69 ms instead of ~110.
 - **Early encryption timeout**: in 13 of 14 and 2 of 27 forced syncs NimBLE reported
