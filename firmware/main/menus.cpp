@@ -198,6 +198,7 @@ UI::Any Core::generateMenus() {
       UI::Loop<DisplayMode>{"Watch Lut", kSettings.mDisplay.mWatchLut },
     }},
     UI::Menu{"Power", {
+      UI::BatteryGraph{"Battery", mBattery},
       UI::Bool{"Night (0-6am)", kSettings.mPower.mNight },
       UI::Bool{"Auto (<25%)", kSettings.mPower.mAuto },
       UI::Bool{"Low Voltage", kSettings.mPower.mLowVoltage },

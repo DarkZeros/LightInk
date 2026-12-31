@@ -1,5 +1,8 @@
 #include "battery.h"
 
+#include "esp_rtc_time.h"
+
+#include <algorithm>
 #include <utility>
 
 // Resting voltage of the 1.2 mm 50 mAh LiPo at each %, measured in 20 steps of 45 s of load
@@ -31,4 +34,34 @@ RTC_RODATA_ATTR constexpr std::array<std::pair<uint8_t, uint16_t>, 16> kLipoVolt
     return (
         (voltage - (it-1)->second) * it->first + (it->second - voltage) * (it-1)->first) * 10
          / (it->second - (it-1)->second);
+}
+
+void BatteryHistory::update(const BatterySettings& battery) {
+    constexpr uint32_t kDay = 24 * 3600;
+    const uint32_t now = esp_rtc_get_time_us() / 1'000'000;
+    // The hourly wake may land a bit short of the hour: a minute of slack. The average
+    // takes half an hour to fill after a cold boot or a charge
+    if (now + 60 < mNext || battery.mCount < Battery::kReadings)
+        return;
+    mNext = (mNext ? mNext : now) + kDay;
+    if (mCount == kDays) { // Full, the oldest one goes
+        std::copy(mPercent.begin() + 1, mPercent.end(), mPercent.begin());
+        mCount--;
+    }
+    mPercent[mCount++] = Battery::percent(battery.voltage());
+}
+
+std::optional<float> BatteryHistory::perDay() const {
+    constexpr int kCharged = 50; // 5% up in a day is the charger, less may be the sun
+    int change = 0, days = 0;
+    for (int i = 1; i < mCount; i++) {
+        const int diff = mPercent[i] - mPercent[i - 1];
+        if (diff > kCharged)
+            continue;
+        change += diff;
+        days++;
+    }
+    if (!days)
+        return std::nullopt;
+    return float(change) / days;
 }

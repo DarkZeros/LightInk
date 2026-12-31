@@ -257,6 +257,7 @@ Core::Core()
 
     if constexpr (BatteryLog::kEnabled)
         BatteryLog::save(mTime.getTimeval().tv_sec);
+    kSettings.mBatteryHistory.update(kSettings.mBattery);
 
     // Settings to flash, at most hourly and only if changed: a time compare otherwise
     SettingsTable::save(mTime.getTimeval().tv_sec);

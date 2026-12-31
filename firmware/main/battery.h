@@ -4,7 +4,9 @@
 
 #include "esp_attr.h"
 
+#include <array>
 #include <cstdint>
+#include <optional>
 
 struct BatterySettings {
     constexpr static int kScale = 32;
@@ -12,20 +14,22 @@ struct BatterySettings {
     uint8_t mCount{0};   // Readings in it, up to Battery::kReadings. 0: start again
     uint8_t mFar{0};     // Readings in a row far from it
 
-    // Historic data ? TODO
-    //time_t mFirstMeasure{0}; // When we started the bat stats
-    //time_t mLastMeasure{0}; // When we did last measurement
-    // The diff of both give us where we store/aggregate
-    // ..
-    /*uint16_t mDays[7]{}; // Last 7 days measures
-    uint16_t mHours[24]{}; // Last 24h measures
-    uint16_t mMinutes[60]; // Last 60m measures
-    uint8_t mDayTick : 3;
-    uint8_t mHourTick : 5;
-    uint8_t mMinuteTick : 6;*/
-
     // Inline: the wake stub uses it
     [[gnu::always_inline]] uint16_t voltage() const { return mAverage / kScale; }
+};
+
+// The battery % once a day since the cold boot (battery_estimate.cpp)
+struct BatteryHistory {
+    constexpr static int kDays = 180;
+    std::array<uint16_t, kDays> mPercent{}; // In fixed point 0.0% units, oldest first
+    uint8_t mCount{0};
+    uint32_t mNext{0}; // RTC clock seconds, setting the time doesn't move it
+
+    // Each full wake, adds a day when it is due
+    void update(const BatterySettings& battery);
+    // Average change in a day in 0.0% units, negative while it discharges. Without the
+    // days it was charged, and nothing before the first full day
+    std::optional<float> perDay() const;
 };
 
 /* This class handles the reading and estimating battery capacity

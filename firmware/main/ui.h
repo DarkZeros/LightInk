@@ -67,6 +67,7 @@ GENERATE_HAS(button_back)
 // Forward declare for render() calls
 class Display;
 class Time;
+class Battery;
 struct Alarm;
 
 namespace UI {
@@ -211,6 +212,15 @@ struct AlarmEdit : public Name {
     void render(Display&) const;
 };
 
+// The battery on each day since the cold boot, the average use and the time left
+struct BatteryGraph : public Name {
+    const Battery& mBattery;
+
+    bool capture_input() const { return true; };
+
+    void render(Display&) const;
+};
+
 class Sub;
 class Menu;
 class Optional;
@@ -221,6 +231,7 @@ using Any = std::variant<
     Optional,
     DateTime,
     AlarmEdit,
+    BatteryGraph,
     Menu,
     Sub,
     Action,

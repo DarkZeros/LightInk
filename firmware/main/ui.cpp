@@ -463,4 +463,44 @@ void AlarmEdit::render(Display& mDisplay) const {
     }
 }
 
+void BatteryGraph::render(Display& mDisplay) const {
+    renderHeader(mDisplay, baseName);
+
+    const auto& history = kSettings.mBatteryHistory;
+    // One pixel per 1%, and at least a week wide
+    constexpr int kX = 24, kY = 28, kW = 172, kH = 100;
+    const int span = std::max(history.mCount - 1, 7);
+
+    mDisplay.setTextSize(1);
+    mDisplay.drawFastVLine(kX - 3, kY, kH + 3, 1);
+    mDisplay.drawFastHLine(kX - 3, kY + kH + 2, kW + 4, 1);
+    for (const int percent : {0, 50, 100}) {
+        const int y = kY + kH - percent;
+        mDisplay.drawFastHLine(kX - 5, y, 2, 1);
+        mDisplay.setCursor(0, y - 3);
+        mDisplay.printf("%3d", percent);
+    }
+    for (int i = 0; i < history.mCount; i++)
+        mDisplay.fillRect(kX + i * kW / span - 1, kY + kH - (history.mPercent[i] + 5) / 10 - 1, 3, 3, 1);
+    const auto days = format("%d days", span, 0);
+    mDisplay.setCursor(mDisplay.WIDTH - days.size() * 6, kY + kH + 6);
+    mDisplay.print(days.c_str());
+
+    mDisplay.setTextSize(2);
+    mDisplay.setCursor(0, 148);
+    mDisplay.printf("Now %.1f%%\n", mBattery.mCurPercent * 0.1);
+    const auto perDay = history.perDay();
+    if (!perDay) {
+        mDisplay.print("Avg after 1 day");
+        return;
+    }
+    mDisplay.printf("Avg %+.2f%%/day\n", *perDay * 0.1);
+    if (*perDay < 0) {
+        const float left = mBattery.mCurPercent / -*perDay;
+        mDisplay.printf("Left %.*f days", left < 10 ? 1 : 0, left);
+    } else {
+        mDisplay.print("Not discharging");
+    }
+}
+
 } // namespace UI

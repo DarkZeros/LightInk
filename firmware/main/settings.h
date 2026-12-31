@@ -28,6 +28,7 @@ struct Settings {
     TimeSettings mTime;
     TouchSettings mTouch;
     BatterySettings mBattery;
+    BatteryHistory mBatteryHistory;
     DisplaySettings mDisplay;
     WatchfaceSettings mWatchface;
     BleSettings mBle;
