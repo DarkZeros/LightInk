@@ -18,8 +18,8 @@ and the beep come 0.3–0.8 s later (1.8 s at most):
    ~72 ms to come up (see *The controller's start*). The controller, the
    NimBLE host and the session task run on core 1 so a draw on core 0 isn't held up
    (the progress screens of *Sync now* and *Pair phone*).
-2. The scan lasts 300 ms. No phone heard: radio off, which costs the stack start plus
-   the scan (~0.4 s).
+2. The scan lasts 250 ms. No phone heard: radio off, which costs the stack start plus
+   the scan (~0.33 s).
 3. When it was heard, the flags in the advertisement and the watch's own state decide
    whether a connection is needed at all. Nothing new on either side: radio off right
    away. The phone can't notice such an attempt: the watch counts it as *Seen*, the
@@ -122,7 +122,7 @@ watch, and with *Always reachable* on (the default; then on a minimum-importance
 channel, which Android shows at low importance at least for a foreground service). With *Always reachable* off the
 service runs without it while the app is open and Android stops it a minute or two
 after (measured: ~2 min): the watch then finds no phone until the app is opened again,
-and each automatic sync costs the stack start plus the whole 300 ms scan.
+and each automatic sync costs the stack start plus the whole 250 ms scan.
 
 Android advertises from a resolvable private address that rotates, and the ESP32
 controller has no LL privacy, so NimBLE could not match a later connection to its bond.
@@ -286,7 +286,8 @@ The pairing key is a separate NVS key (`ble_peer`), written only when pairing.
   | 160 MHz, without (now) | 72 ms | 381 ms | 172 ms | 470 ms | 61 ms |
 
   *Seen* and *Synced* also depend on when the phone is heard: median 120 ms into the scan,
-  73 % within 150 ms, 94 % within 250 ms, 96 % within 300 ms (104 scans, app open).
+  73 % within 150 ms, 94 % within 250 ms, 96 % within 300 ms (104 scans, app open). The
+  scan was 300 ms then, 250 ms since: ~50 ms and ~4 mC less without a phone.
   At 160 MHz the encryption always takes its second try, at no cost in time. With the
   currents below a sync without a phone takes ~30 mC now (44 before), not measured. The
   times and charges below are from before.
@@ -308,7 +309,7 @@ The pairing key is a separate NVS key (`ble_peer`), written only when pairing.
 - The session used to overlap the draw, scanning until the refresh ended (at least
   300 ms, at most 500), and applied the app's changes after it with a second draw. The
   hour beep then started before the changes and played the old sound. Since
-  2026-11-15 the sync runs first and the draw after it, scanning a fixed 300 ms (the
+  2026-11-15 the sync runs first and the draw after it, scanning a fixed time (300 ms then, the
   refresh had always ended before the 300 ms minimum): the radio time is the same, the
   wake adds the draw in light sleep (not measured), and the frame and the beep come
   0.3–0.8 s later on a wake with a sync. Touch wakes no longer sync, so a button never

@@ -87,12 +87,12 @@ constexpr ble_uuid128_t kSchemaUuid = LIGHTINK_UUID(0x03);  // Watch writes the 
 constexpr int kConnectMs = 1000;
 // How long a background sync scans. Android asks for 100 ms but the watch hears the
 // phone less often (the phone's radio is shared with its audio links). Measured from
-// the scan start, with the app on the screen 94 % within 300 ms, 98 % within 500 ms;
-// with the app in the background ~75-80 % and ~89 %. A phone missed now is found at
-// the next sync; a phone that isn't there costs the stack start plus the scan
-constexpr int64_t kAutoScanUs = 300'000;
+// the scan start, with the app on the screen 94 % within 250 ms, 96 % within 300 ms;
+// with the app in the background ~75-80 % within 300 ms. A phone missed now is found
+// at the next sync; a phone that isn't there costs the stack start plus the scan
+constexpr int64_t kAutoScanUs = 250'000;
 // Hard cap of a background sync, from radio on to radio off, for a slow exchange.
-// Room for a phone found at the end of the scan: stack start, scan 300 ms, then
+// Room for a phone found at the end of the scan: stack start, scan 250 ms, then
 // connecting (160-640 ms), encrypting (~120 ms) and the exchange (~250-450 ms)
 constexpr int64_t kAutoMaxUs = 1'800'000;
 constexpr int64_t kManualMaxUs = 10'000'000;
