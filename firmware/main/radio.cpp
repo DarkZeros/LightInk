@@ -44,6 +44,7 @@ Radio::Radio() {
   // Not a deep sleep wake: the chip may be in any state
   if (esp_reset_reason() != ESP_RST_DEEPSLEEP) {
     sleep();
+    loadCapture();
     return;
   }
 

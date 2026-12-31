@@ -61,6 +61,8 @@ set(srcs
     radio.cpp
     radio_lora.cpp
     radio_ook.cpp
+    radio_capture.cpp
+    ook.cpp
 )
 
 if(IDF_TARGET STREQUAL "esp32")
