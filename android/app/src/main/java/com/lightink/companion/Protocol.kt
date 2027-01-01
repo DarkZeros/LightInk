@@ -30,12 +30,19 @@ object Protocol {
     // State flags
     const val STATE_JUST_PAIRED = 0x01
 
+    // Settings the app itself needs to know (settings_table.cpp, ids are stable)
+    const val ID_TIME_ZONE = 1
+    const val ID_LOCATION = 7
+    const val ID_FROM_PHONE = 8 // The watch takes the phone's time
+
+    private const val ID_PHONE_TIME = 241 // A record in PENDING, not a setting
+
     /** Manufacturer data payload, after the company id: "LK", version, flags, token. */
     fun advertisement(flags: Int, token: Long): ByteArray =
         byteArrayOf('L'.code.toByte(), 'K'.code.toByte(), VERSION.toByte(), flags.toByte()) +
             le32(token)
 
-    enum class Kind { BOOL, INT, ENUM, TZ_MINUTES, BLOB, ALARM }
+    enum class Kind { BOOL, INT, ENUM, TZ_MINUTES, BLOB, ALARM, LOCATION }
 
     data class Setting(
         val id: Int,
@@ -77,6 +84,7 @@ object Protocol {
         val watchTime: Long, // UTC seconds
         val values: Map<Int, Int>,
         val alarms: Map<Int, Alarm>,
+        val location: Location?,
     )
 
     /** state: version u8, flags u8, token u32, schema hash u32, ack rev u16,
@@ -85,6 +93,7 @@ object Protocol {
         val r = Reader(data)
         require(r.u8() == VERSION) { "state version" }
         val alarms = LinkedHashMap<Int, Alarm>()
+        var location: Location? = null
         return State(
             flags = r.u8(),
             token = r.u32(),
@@ -93,13 +102,24 @@ object Protocol {
             batteryMv = r.u16(),
             batteryPermille = r.u16(),
             watchTime = r.u32(),
-            values = parseRecords(r, alarms),
+            values = parseRecords(r, alarms) { location = it },
             alarms = alarms,
+            location = location,
         )
     }
 
-    /** pending: version u8, rev u16, then value records */
-    fun pending(rev: Int, changes: Map<Int, Int>, alarms: Map<Int, Alarm> = emptyMap()): ByteArray {
+    /** The phone's clock: UTC in ms, and its time zone in minutes. */
+    data class PhoneTime(val ms: Long, val zone: Int)
+
+    /** pending: version u8, rev u16, then value records and the phone's time (UTC seconds
+     *  u32, ms u16, time zone i16) */
+    fun pending(
+        rev: Int,
+        changes: Map<Int, Int>,
+        alarms: Map<Int, Alarm> = emptyMap(),
+        location: Location? = null,
+        time: PhoneTime? = null,
+    ): ByteArray {
         val out = ArrayList<Byte>()
         out += VERSION.toByte()
         out += le16(rev).toList()
@@ -112,6 +132,18 @@ object Protocol {
             out += id.toByte()
             out += Alarm.SIZE.toByte()
             out += alarm.encode().toList()
+        }
+        if (location != null) {
+            out += ID_LOCATION.toByte()
+            out += Location.SIZE.toByte()
+            out += location.encode().toList()
+        }
+        if (time != null) {
+            out += ID_PHONE_TIME.toByte()
+            out += 8.toByte()
+            out += le32(time.ms / 1000).toList()
+            out += le16((time.ms % 1000).toInt()).toList()
+            out += le16(time.zone).toList()
         }
         return out.toByteArray()
     }
@@ -140,16 +172,22 @@ object Protocol {
     /**
      * Value records, the same format the watch keeps in its flash: id u8, length u8,
      * data. Numbers are signed little endian of 1, 2 or 4 bytes, alarms [Alarm.SIZE]
-     * bytes; other records are skipped.
+     * bytes, the location [Location.SIZE]; other records are skipped.
      */
-    private fun parseRecords(r: Reader, alarms: MutableMap<Int, Alarm>): Map<Int, Int> {
+    private fun parseRecords(
+        r: Reader,
+        alarms: MutableMap<Int, Alarm>,
+        onLocation: (Location?) -> Unit,
+    ): Map<Int, Int> {
         val values = LinkedHashMap<Int, Int>()
         while (r.remaining() >= 2) {
             val id = r.u8()
             val len = r.u8()
             if (len > r.remaining()) break
             val data = r.bytes(len)
-            if (len == 1 || len == 2 || len == 4) {
+            if (id == ID_LOCATION) {
+                onLocation(Location.decode(data))
+            } else if (len == 1 || len == 2 || len == 4) {
                 var v = 0
                 for (i in 0 until len) v = v or ((data[i].toInt() and 0xFF) shl (8 * i))
                 val shift = 32 - 8 * len

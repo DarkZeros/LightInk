@@ -171,6 +171,8 @@ Core::Core()
                 // Roughtly adjust the centiseconds
                 mTime.adjustTime(timeval{.tv_sec=0, .tv_usec=datetime->mCentiSeconds * 10'000});
             }
+            if (const auto& fix = mGps.mData.mLocation)
+                kSettings.mLocation.set(Location::Source::Gps, fix->mLat, fix->mLon);
             if (mGps.mData.mLocation || mGps.mData.mTimeOn >= Gps::kMaxTimeGpsOn) {
                 mGps.off();
             } else {
@@ -218,17 +220,28 @@ Core::Core()
     // wakes nextSyncIn() schedules): a touch answers at once. It runs before the draw
     // (~0.3-0.8 s, 1.8 s at most), so the frame and the hour beep use the app's changes.
     // Not before the boot sync has set the clock, nor in its wake
-    const auto now = mTime.getTimeval().tv_sec;
+    const auto woke = mTime.getTimeval();
+    const bool onTheHour = mNow.Minute == 0 && mNow.Second == 0 && wakeup_reason == ESP_SLEEP_WAKEUP_TIMER;
     if (wakeup_reason == ESP_SLEEP_WAKEUP_TIMER && !bootSyncPending && mBattery.mCurPercent >= kBleMinBattery
-        && Ble::due(now) && Ble::autoSync(bleWatch()))
-        kSettings.mWatchface.mLastDraw.mValid = false; // A full frame with the new settings
+        && Ble::due(woke.tv_sec)) {
+        if (Ble::autoSync(bleWatch()))
+            kSettings.mWatchface.mLastDraw.mValid = false; // A full frame with the new settings
+        mTime.readTime(); // The app may have set the clock or the time zone
+        // Set a bit back, to before this wake's minute: wait for that minute again. The draw
+        // would run into it, and the wake that changes the hour and beeps would be lost
+        const auto& time = mTime.getTimeval();
+        const int64_t early = (woke.tv_sec - time.tv_sec) * 1'000'000LL + woke.tv_usec - time.tv_usec;
+        if (early > 0 && early < 3'000'000) {
+            delay(early / 1000 + 1);
+            mTime.readTime();
+        }
+    }
 
     // Re-set up the touch if settings have changed
     mTouch.setUp(kSettings.mUi.mDepth < 0);
 
     // Beep conditions
-    const bool hourUpdate = mNow.Minute == 0 && mNow.Second == 0 && wakeup_reason == ESP_SLEEP_WAKEUP_TIMER;
-    if (hourUpdate
+    if (onTheHour && mNow.Minute == 0 // Not if the sync moved the clock away from it
         && mNow.Hour >= kSettings.mHourly.mFirst
         && mNow.Hour <= kSettings.mHourly.mLast)
     {
@@ -247,7 +260,7 @@ Core::Core()
     // Auto sync under an hour needs full wakes of its own, the wake stub doesn't sync.
     // Not at night or on a low battery, where the sync wouldn't run anyway
     if (mBattery.mCurPercent >= kBleMinBattery && !(kSettings.mPower.mNight && mNow.Hour < 7)) {
-        if (const auto in = Ble::nextSyncIn(now))
+        if (const auto in = Ble::nextSyncIn(mTime.getTimeval().tv_sec))
             setNextUpdate(*in);
     }
 
@@ -611,8 +624,7 @@ void Core::bootSync()
             mGps.on();
             setNextUpdate(Gps::kGpsUpdateRate.count());
         }
-    } else if (!mGps.mData.mLocation) {
-        // HACK: Set a fixed location to start with, if the network gave none
-        mGps.mData.mLocation = Gps::Data::Location{.mLat=51.438412, .mLon=-0.511787};
+    } else {
+        kSettings.mLocation.setDefault(); // The network gave none
     }
 }

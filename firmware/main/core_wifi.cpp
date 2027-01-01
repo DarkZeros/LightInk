@@ -170,7 +170,9 @@ bool Core::NTPSync()
     }
 
     // Fetch and update GPS / Location and Timezone
-    fetchLocationTz(mTime.getMinutesWest(), mGps.mData.mLocation);
+    auto& loc = mGps.mData.mLocation;
+    if (fetchLocationTz(mTime.getMinutesWest(), loc) && kSettings.mLocation.mSource != Location::Source::App)
+        kSettings.mLocation.set(Location::Source::Wifi, loc->mLat, loc->mLon);
 
     // Update time
     mTime.readTime();

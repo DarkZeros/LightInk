@@ -84,6 +84,7 @@ void Core::pairPhone() {
     }
   }
   job.get();
+  mTime.readTime(); // The phone may have set it
   if (result == BleResult::Cancelled)
     kSettings.mUi.mPopup.reset();
   else if (result == BleResult::Synced)
@@ -99,6 +100,7 @@ void Core::syncPhone() {
   runCancellable("Syncing\nBACK cancels", [&](const Cancel& cancel) {
     result = Ble::syncNow(bleWatch(), cancel, changed);
   });
+  mTime.readTime(); // The phone may have set it
   if (result != BleResult::Cancelled)
     kSettings.mUi.popup(bleMessage(result));
   if (changed)
@@ -124,6 +126,8 @@ UI::Any Core::generateMenus() {
                     west = std::clamp<int16_t>(west + v * 60, -12 * 60, 14 * 60);}
         },
       }},
+      UI::Optional{[]{ return kSettings.mBle.mPeer.has_value(); },
+        UI::Bool{"Phone time", kSettings.mTime.mFromPhone}},
       UI::Menu{"Calibration", {
         UI::Action{"Sync", [&]{ mTime.calUpdate(); }},
         UI::Action{"Reset", [&]{ mTime.calReset(); }},
@@ -172,7 +176,7 @@ UI::Any Core::generateMenus() {
         }
         if (mGps.isOn()) {
           mGps.off();
-          mGps.mData.mLocation = Gps::Data::Location{.mLat=51.438412, .mLon=-0.511787};
+          kSettings.mLocation.setDefault();
         } else {
           mGps.mData.mLocation.reset();
           mGps.on();

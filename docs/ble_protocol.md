@@ -188,16 +188,32 @@ The phone rejects a `STATE` whose token isn't its own (unless pairing). It drops
 pending changes with a rev up to the ack rev: later edits keep waiting. A schema hash
 different from the one it knows (firmware update) raises `WANT_SCHEMA`.
 
-### `PENDING`, read by the watch when the advertisement says `PENDING`
+### `PENDING`, read by the watch when the advertisement says `PENDING`, or when it uses the phone's time
 
 | Offset | Size | Field                              |
 |-------:|-----:|------------------------------------|
 | 0      | 1    | Version, `2`                       |
 | 1      | 2    | Rev: the app's edit counter (u16)  |
 | 3      | n    | Changed values, as records         |
+|        | 10   | The phone's time, record id 241    |
 
 The watch clamps each value to the setting's range, skips unknown ids and applies them
 before the wake's draw (a full frame when something changed).
+
+The phone's time is always in it: UTC seconds (u32), milliseconds (u16) and the time zone
+in minutes (i16). It isn't a setting, a watch that doesn't know the id skips it. The watch
+takes it only with *Use the phone's time* on (setting 8, *Phone time* in its Clock menu;
+off by default). It then reads `PENDING` each time it connects, sets its clock and its time
+zone (setting 1), and counts the next sync from the new time. The time is the one of the
+read, so the clock ends up late by the trip of that one packet (tens of ms, not measured).
+Nothing makes the watch connect only for the clock: that is once a day at least, or when
+either side has news. When the phone's time zone isn't the watch's (a trip, summer time) the
+app raises `PENDING`, so that change doesn't wait for the day. Android doesn't announce
+summer time: the app looks when the screen turns on.
+
+A clock set back a bit during the sync (up to 3 s) would put the wake before its own minute:
+the watch waits for that minute again before drawing (`Core::Core()`), or it could miss the
+change of the hour and its beep.
 
 ### `SCHEMA`, written by the watch when pairing, after a firmware change, or on `WANT_SCHEMA`
 
@@ -207,7 +223,7 @@ before the wake's draw (a full frame when something changed).
 | 1    | Count                                                            |
 |      | Per setting:                                                     |
 | 1    | Id                                                               |
-| 1    | Kind: 0 bool, 1 int, 2 enum (value = option index), 3 UTC offset in minutes, 5 alarm |
+| 1    | Kind: 0 bool, 1 int, 2 enum (value = option index), 3 UTC offset in minutes, 5 alarm, 6 location |
 | 4    | Min (i32)                                                        |
 | 4    | Max (i32)                                                        |
 | n    | Group, NUL terminated                                            |
@@ -234,6 +250,19 @@ A timer started in the app counts from then, not from the sync that delivers it.
 watch takes a start later than its own clock as now, and switches off a timer that has
 already passed (`Alarm::accept()`). Changed alarms are saved to flash right away.
 
+The value of the location (kind 6) is the 12 bytes of `Location` (`location.h`,
+`Location.kt`). The watch uses it for the sunrise and sunset:
+
+| Offset | Size | Field                                                              |
+|-------:|-----:|--------------------------------------------------------------------|
+| 0      | 4    | Latitude, 0.0001 degrees (i32), north is positive                  |
+| 4      | 4    | Longitude, the same, east is positive                              |
+| 8      | 1    | Set by: 0 nobody, 1 default, 2 WiFi (from the IP address), 3 GPS, 4 app |
+| 9      | 3    | 0                                                                  |
+
+The app sends source 4, typed or taken from the phone when the user asks (approximate
+location permission, never in the background). WiFi doesn't replace that one, a GPS fix does.
+
 The app has no list of settings of its own: it builds its screens from this. To expose
 a setting, add a line to the table in `settings_table.cpp`. Ids are stable: never
 reuse or renumber one.
@@ -254,7 +283,7 @@ records serve the three copies:
 
 Records: `id u8, length u8, data`. Numbers are signed little endian of 1, 2 or 4 bytes
 (the field's size; the app sends 4). A few small fixed structs go as their raw bytes
-(`Blob`, stored only, and `Alarm`), with a check before they're applied. A reader skips unknown ids
+(`Blob`, stored only, `Alarm` and `Location`), with a check before they're applied. A reader skips unknown ids
 and records whose length doesn't fit the entry, and clamps numbers to the range: a blob
 stored by another firmware version still loads, the rest keep their defaults.
 

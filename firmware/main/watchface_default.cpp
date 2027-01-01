@@ -99,10 +99,10 @@ std::vector<Rect> DefaultWatchface::render() {
   if (config.mSun) { // FIXME: Always update? Rarely changes
     mDisplay.drawCircleHelper(145, 170, 35, 0b11, 1);
 
-    const auto& location = mCore.mGps.mData.mLocation;
-    if (location)
+    const auto& location = mSettings.mConst.mLocation;
+    if (location.mSource != Location::Source::None)
     {
-      SunSet sunset(location->mLat, location->mLon, mSettings.mConst.mTime.mMinutesWest / 60.0);
+      SunSet sunset(location.lat(), location.lon(), mSettings.mConst.mTime.mMinutesWest / 60.0);
       const auto& elements = mTime.getElements();
       sunset.setCurrentDate(elements.Year + 1970, elements.Month, elements.Day);
       const uint16_t rise = sunset.calcSunrise() + 0.5; // For the rounding
