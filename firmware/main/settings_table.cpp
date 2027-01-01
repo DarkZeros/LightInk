@@ -118,7 +118,7 @@ constexpr Setting kAll[] = {
     ENUM(61, 0, "", "Menu touch cycles", mTouch.mCycles[0]),
     ENUM(62, 0, "", "Watchface touch cycles", mTouch.mCycles[1]),
     BLOB(63, "Touch pad map", mTouch.mMap, [](std::span<const uint8_t> d) { return allBelow(d, 4); }),
-    // 64 to 67 were used, don't take them again
+    // 64 to 67 were used, don't take them again. 240 is the battery graph (ble.cpp)
 };
 
 #undef NUM

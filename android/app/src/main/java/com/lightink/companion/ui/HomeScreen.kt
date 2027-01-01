@@ -141,6 +141,7 @@ private fun Tabs(state: WatchState, permissionsGranted: Boolean, bottom: Dp) {
                 item { SectionTitle("App") }
                 item { AppCard(state) }
             } else {
+                if (group == Protocol.GROUP_POWER) item { BatteryCard(state) }
                 groups[group]?.let { settings -> item { SettingsCard(state, settings) } }
             }
         }
