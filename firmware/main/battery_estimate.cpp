@@ -36,8 +36,11 @@ RTC_RODATA_ATTR constexpr std::array<std::pair<uint8_t, uint16_t>, 16> kLipoVolt
          / (it->second - (it-1)->second);
 }
 
+namespace {
+constexpr uint32_t kDay = 24 * 3600;
+}
+
 void BatteryHistory::update(const BatterySettings& battery) {
-    constexpr uint32_t kDay = 24 * 3600;
     const uint32_t now = esp_rtc_get_time_us() / 1'000'000;
     // The hourly wake may land a bit short of the hour: a minute of slack. The average
     // takes half an hour to fill after a cold boot or a charge
@@ -49,6 +52,12 @@ void BatteryHistory::update(const BatterySettings& battery) {
         mCount--;
     }
     mPercent[mCount++] = Battery::percent(battery.voltage());
+}
+
+uint32_t BatteryHistory::age() const {
+    const uint32_t now = esp_rtc_get_time_us() / 1'000'000;
+    const uint32_t newest = mNext - kDay;
+    return now > newest ? now - newest : 0; // Taken up to a minute early
 }
 
 std::optional<float> BatteryHistory::perDay() const {

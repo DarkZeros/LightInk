@@ -129,6 +129,27 @@ constexpr uint32_t get32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 1
 void put16(std::vector<uint8_t>& v, uint16_t x) { v.push_back(x); v.push_back(x >> 8); }
 void put32(std::vector<uint8_t>& v, uint32_t x) { put16(v, x); put16(v, x >> 16); }
 
+// The battery graph, as records after the values in STATE. Not a setting: an id of its
+// own, above the table's. Each one is the UTC time of its first reading, then readings a
+// day apart
+std::vector<uint8_t> batteryRecords(time_t now) {
+    constexpr uint8_t kId = 240;
+    constexpr size_t kPerRecord = 125; // The length is a byte
+    constexpr uint32_t kDay = 24 * 3600;
+    const auto& history = kSettings.mBatteryHistory;
+    std::vector<uint8_t> out;
+    out.reserve(history.mCount * 2 + 12);
+    for (size_t at = 0; at < history.mCount; at += kPerRecord) {
+        const size_t n = std::min<size_t>(history.mCount - at, kPerRecord);
+        out.push_back(kId);
+        out.push_back(4 + n * 2);
+        put32(out, now - history.age() - (history.mCount - 1 - at) * kDay);
+        for (size_t i = at; i < at + n; i++)
+            put16(out, history.mPercent[i]);
+    }
+    return out;
+}
+
 enum class Mode { Auto, Manual, Pair };
 
 /* One radio session: the stack comes up, the phone is searched, and if there is
@@ -151,7 +172,7 @@ struct Session {
     // Set up by the caller before start()
     std::optional<BlePeer> mPeer;
     BleSettings::Handles mHandles;
-    std::vector<uint8_t> mValues, mSchema;
+    std::vector<uint8_t> mValues, mSchema, mBattery;
     uint32_t mSchemaHash {0};
     bool mSendValues {false}, mSendSchema {false}, mStale {false};
 
@@ -505,7 +526,7 @@ private:
 
     std::vector<uint8_t> state(uint16_t ackRev) const {
         std::vector<uint8_t> out;
-        out.reserve(20 + mValues.size());
+        out.reserve(20 + mValues.size() + mBattery.size());
         out.push_back(kProto);
         out.push_back(mMode == Mode::Pair ? kJustPaired : 0);
         put32(out, mPeer->mToken);
@@ -515,6 +536,7 @@ private:
         put16(out, mBatteryPermille);
         put32(out, mNow);
         out.insert(out.end(), mValues.begin(), mValues.end());
+        out.insert(out.end(), mBattery.begin(), mBattery.end());
         return out;
     }
 
@@ -702,6 +724,8 @@ void prepare(Session& s) {
     s.mHandles = ble.mHandles;
     s.mValues = SettingsTable::values(SettingsTable::Scope::App);
     s.mSchema = SettingsTable::schema();
+    // Out of the hash below: a new day goes with the next connection, one a day at least
+    s.mBattery = batteryRecords(s.mNow);
     s.mSchemaHash = SettingsTable::hash(s.mSchema);
     const bool pair = s.mMode == Mode::Pair;
     s.mSendValues = pair || SettingsTable::hash(s.mValues) != ble.mSentValues;

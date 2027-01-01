@@ -38,9 +38,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.lightink.companion.Alarm
+import com.lightink.companion.AlarmWarning
 import com.lightink.companion.Protocol
 import com.lightink.companion.WatchState
 import com.lightink.companion.WatchStore
+import com.lightink.companion.alarmWarning
 import kotlinx.coroutines.delay
 import java.time.DayOfWeek
 import java.time.Instant
@@ -81,8 +83,10 @@ internal fun AlarmRow(state: WatchState, setting: Protocol.Setting) {
                     Text(alertText(alarm, setting))
                     if (next != null) Text("Next ${minuteText(next)}")
                 }
-                if (setting.id in state.pendingAlarms)
+                if (setting.id in state.pendingAlarms) {
                     Text("Waiting for the watch", color = MaterialTheme.colorScheme.primary)
+                    alarm?.let { state.alarmWarning(setting.id, it, now) }?.let { Warning(it) }
+                }
             }
         },
         colors = ListItemDefaults.colors(containerColor = CardDefaults.cardColors().containerColor),
@@ -98,11 +102,33 @@ internal fun AlarmRow(state: WatchState, setting: Protocol.Setting) {
         },
     )
     if (editing && alarm != null) {
-        AlarmDialog(setting, alarm, onDismiss = { editing = false }, onSave = {
+        AlarmDialog(state, setting, alarm, onDismiss = { editing = false }, onSave = {
             editing = false
             WatchStore.setAlarm(setting, it)
         })
     }
+}
+
+/** The change reaches the watch too late. */
+@Composable
+private fun Warning(warning: AlarmWarning) {
+    Text(
+        "⚠ " + warningText(warning),
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+private fun warningText(w: AlarmWarning): String {
+    val sync = if (w.sync != null) "The watch syncs next around ${minuteText(w.sync)}."
+    else "The watch doesn't sync by itself now (Auto sync off, or low battery)."
+    val effect = when {
+        w.rings == null -> "Until then it won't ring at ${minuteText(w.misses!!)}."
+        w.misses == null -> "Until then it still rings at ${minuteText(w.rings)}, as set before."
+        w.rings == w.misses -> "Until then it rings at ${minuteText(w.rings)} as set before, without this change."
+        else -> "Until then it still rings at ${minuteText(w.rings)}, as set before, and not at ${minuteText(w.misses)}."
+    }
+    return "$sync $effect To change it now, use Bluetooth › Sync now on the watch."
 }
 
 private fun timeText(a: Alarm) = "%02d:%02d".format(a.hour, a.minute)
@@ -154,6 +180,7 @@ private fun minuteText(minute: Long): String {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AlarmDialog(
+    state: WatchState,
     setting: Protocol.Setting,
     alarm: Alarm,
     onDismiss: () -> Unit,
@@ -196,6 +223,7 @@ private fun AlarmDialog(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
+                if (possible) state.alarmWarning(setting.id, saved, Alarm.currentMinute())?.let { Warning(it) }
                 Field("Sound") {
                     Picker(soundName(setting, edited.sound), setting.options) { edited = edited.copy(sound = it) }
                 }

@@ -26,6 +26,7 @@ data class WatchState(
     val lastSeen: Long = 0, // The watch connected, whether the sync then worked or not
     val batteryMv: Int = 0,
     val batteryPermille: Int = 0,
+    val batteryHistory: Protocol.BatteryHistory = Protocol.BatteryHistory(),
     val fastAdvertising: Boolean = true,
     // Keep the service, and so the advertising, up all the time with a quiet notification.
     // Off, Android stops the service a minute or two after the app leaves the screen and
@@ -191,6 +192,7 @@ object WatchStore {
                 lastSeen = now,
                 batteryMv = st.batteryMv,
                 batteryPermille = st.batteryPermille,
+                batteryHistory = st.battery,
                 pairing = false,
                 codeRequested = false,
             )
@@ -223,6 +225,10 @@ object WatchStore {
             lastSeen = maxOf(prefs.getLong("lastSeen", 0), prefs.getLong("lastSync", 0)),
             batteryMv = prefs.getInt("batteryMv", 0),
             batteryPermille = prefs.getInt("batteryPermille", 0),
+            batteryHistory = Protocol.BatteryHistory(
+                prefs.getLong("batteryFirst", 0),
+                prefs.getString("batteryHistory", "")!!.split(',').mapNotNull { it.toIntOrNull() },
+            ),
             fastAdvertising = prefs.getBoolean("fast", true),
             alwaysReachable = prefs.getBoolean("alwaysReachable", true),
             pairingAddress = prefs.getString("pairingAddress", null),
@@ -248,6 +254,8 @@ object WatchStore {
             .putLong("lastSeen", s.lastSeen)
             .putInt("batteryMv", s.batteryMv)
             .putInt("batteryPermille", s.batteryPermille)
+            .putLong("batteryFirst", s.batteryHistory.first)
+            .putString("batteryHistory", s.batteryHistory.permille.joinToString(","))
             .putBoolean("fast", s.fastAdvertising)
             .putBoolean("alwaysReachable", s.alwaysReachable)
             .putString("pairingAddress", s.pairingAddress)

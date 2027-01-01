@@ -82,6 +82,35 @@ class ProtocolTest {
     }
 
     @Test
+    fun parsesBatteryGraph() {
+        // 127 days: 125 in the first record, as batteryRecords() in ble.cpp cuts them
+        fun record(first: Int, readings: List<Int>) = bytes(240, 4 + readings.size * 2) + le32(first) +
+            readings.flatMap { bytes(it, it shr 8).toList() }.toByteArray()
+        val head = bytes(2, 0) + ByteArray(18) + bytes(4, 1, 8)
+        val days = List(127) { 1000 - it * 3 }
+        val s = Protocol.parseState(
+            head + record(1_700_000_000, days.take(125)) + record(1_700_000_000 + 125 * 86_400, days.drop(125)),
+        )
+        assertEquals(mapOf(4 to 8), s.values)
+        assertEquals(Protocol.BatteryHistory(1_700_000_000, days), s.battery)
+        assertEquals(1_700_000_000L + 86_400, s.battery.time(1))
+        // 6 readings are as long as an alarm
+        val six = Protocol.parseState(head + record(5, days.take(6)))
+        assertEquals(days.take(6), six.battery.permille)
+        assertEquals(emptyMap<Int, Alarm>(), six.alarms)
+        assertEquals(Protocol.BatteryHistory(), Protocol.parseState(head).battery)
+    }
+
+    @Test
+    fun averageLeavesOutCharging() {
+        fun perDay(vararg v: Int) = Protocol.BatteryHistory(0, v.toList()).perDay()
+        assertEquals(null, perDay(500))
+        assertEquals(-10f, perDay(500, 490, 480))
+        assertEquals(-10f, perDay(500, 490, 900, 890)) // Charged on the third day
+        assertEquals(20f, perDay(500, 550, 540)) // 5 % up may be the sun
+    }
+
+    @Test
     fun encodesPending() {
         assertArrayEquals(
             bytes(2, 0x07, 0x00) + bytes(1, 4) + le32(-120) + bytes(20, 4) + le32(1),

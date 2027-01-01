@@ -183,6 +183,15 @@ prepared piece. The tables below describe the joined value.
 | 14     | 2    | Battery, 0.1 % units                                      |
 | 16     | 4    | Watch time, UTC seconds                                   |
 | 20     | n    | Every app value, as records                               |
+|        | n    | The battery graph, as records with id 240                 |
+
+The battery graph is the watch's `BatteryHistory`: one reading a day since its cold boot,
+up to 180, oldest first. Each record holds the UTC seconds of its first reading (u32),
+then up to 125 readings a day apart (u16, 0.1 % units); more days go in a second record.
+No record: no reading yet (or older firmware), the app then has no graph. It isn't a
+setting: no schema entry, and a new day doesn't make the watch connect, it goes with the
+next connection (one a day at least). An app that doesn't know the id skips it. At 180
+days it is 368 bytes more, one more write.
 
 The phone rejects a `STATE` whose token isn't its own (unless pairing). It drops the
 pending changes with a rev up to the ack rev: later edits keep waiting. A schema hash
@@ -237,6 +246,15 @@ already passed (`Alarm::accept()`). Changed alarms are saved to flash right away
 The app has no list of settings of its own: it builds its screens from this. To expose
 a setting, add a line to the table in `settings_table.cpp`. Ids are stable: never
 reuse or renumber one.
+
+### When a change arrives
+
+`WatchState.nextSync()` (`SyncTiming.kt`) estimates the watch's next sync from the last one
+and its *Auto sync*, *Night* and time zone, with the rules of *Roles* and *Power notes*:
+from 1h up on the full hour of the watch's clock, shorter ones each interval, except at
+night. Off or below 10 % battery there is none. The app warns with it when a changed alarm
+rings, as it was or as it is now, no later than that sync. It can't know of a sync that
+fails, nor of a wake that moved the next one (an alarm, a reset). Change both together.
 
 ## Settings table: one format for RTC, flash and the app
 

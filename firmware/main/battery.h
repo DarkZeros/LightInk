@@ -30,6 +30,8 @@ struct BatteryHistory {
     // Average change in a day in 0.0% units, negative while it discharges. Without the
     // days it was charged, and nothing before the first full day
     std::optional<float> perDay() const;
+    // Seconds since the newest one was due, they are a day apart
+    uint32_t age() const;
 };
 
 /* This class handles the reading and estimating battery capacity

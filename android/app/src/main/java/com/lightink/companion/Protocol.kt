@@ -30,6 +30,14 @@ object Protocol {
     // State flags
     const val STATE_JUST_PAIRED = 0x01
 
+    // Settings the app itself needs to know (settings_table.cpp, ids are stable)
+    const val ID_TIME_ZONE = 1
+    const val ID_NIGHT = 30
+    const val ID_AUTO_SYNC = 50
+    const val GROUP_POWER = "Power" // Its tab has the battery graph
+
+    private const val ID_BATTERY_HISTORY = 240 // A record in STATE, not a setting
+
     /** Manufacturer data payload, after the company id: "LK", version, flags, token. */
     fun advertisement(flags: Int, token: Long): ByteArray =
         byteArrayOf('L'.code.toByte(), 'K'.code.toByte(), VERSION.toByte(), flags.toByte()) +
@@ -67,6 +75,21 @@ object Protocol {
         }
     }
 
+    /** Battery readings a day apart, in 0.1 % units, oldest first. */
+    data class BatteryHistory(
+        val first: Long = 0, // UTC seconds of the oldest one
+        val permille: List<Int> = emptyList(),
+    ) {
+        fun time(i: Int) = first + i * 86_400L
+
+        /** Average change in a day, as the watch has it: without the days it was charged
+         *  (over 5 % up). Null before the first full day. */
+        fun perDay(): Float? {
+            val changes = permille.zipWithNext { a, b -> b - a }.filter { it <= 50 }
+            return if (changes.isEmpty()) null else changes.sum().toFloat() / changes.size
+        }
+    }
+
     data class State(
         val flags: Int,
         val token: Long,
@@ -77,14 +100,16 @@ object Protocol {
         val watchTime: Long, // UTC seconds
         val values: Map<Int, Int>,
         val alarms: Map<Int, Alarm>,
+        val battery: BatteryHistory,
     )
 
     /** state: version u8, flags u8, token u32, schema hash u32, ack rev u16,
-     *  battery mV u16, battery 0.1% u16, time u32, then value records */
+     *  battery mV u16, battery 0.1% u16, time u32, then value records and the battery graph */
     fun parseState(data: ByteArray): State {
         val r = Reader(data)
         require(r.u8() == VERSION) { "state version" }
         val alarms = LinkedHashMap<Int, Alarm>()
+        var battery = BatteryHistory()
         return State(
             flags = r.u8(),
             token = r.u32(),
@@ -93,9 +118,20 @@ object Protocol {
             batteryMv = r.u16(),
             batteryPermille = r.u16(),
             watchTime = r.u32(),
-            values = parseRecords(r, alarms),
+            values = parseRecords(r, alarms) { battery = addBattery(battery, it) },
             alarms = alarms,
+            battery = battery,
         )
+    }
+
+    /** battery graph record: UTC seconds of the first reading u32, then the readings u16.
+     *  The next record goes on from the one before */
+    private fun addBattery(before: BatteryHistory, data: ByteArray): BatteryHistory {
+        if (data.size < 6) return before
+        val r = Reader(data)
+        val first = r.u32()
+        val readings = List(r.remaining() / 2) { r.u16() }
+        return BatteryHistory(if (before.permille.isEmpty()) first else before.first, before.permille + readings)
     }
 
     /** pending: version u8, rev u16, then value records */
@@ -142,14 +178,20 @@ object Protocol {
      * data. Numbers are signed little endian of 1, 2 or 4 bytes, alarms [Alarm.SIZE]
      * bytes; other records are skipped.
      */
-    private fun parseRecords(r: Reader, alarms: MutableMap<Int, Alarm>): Map<Int, Int> {
+    private fun parseRecords(
+        r: Reader,
+        alarms: MutableMap<Int, Alarm>,
+        onBattery: (ByteArray) -> Unit,
+    ): Map<Int, Int> {
         val values = LinkedHashMap<Int, Int>()
         while (r.remaining() >= 2) {
             val id = r.u8()
             val len = r.u8()
             if (len > r.remaining()) break
             val data = r.bytes(len)
-            if (len == 1 || len == 2 || len == 4) {
+            if (id == ID_BATTERY_HISTORY) {
+                onBattery(data)
+            } else if (len == 1 || len == 2 || len == 4) {
                 var v = 0
                 for (i in 0 until len) v = v or ((data[i].toInt() and 0xFF) shl (8 * i))
                 val shift = 32 - 8 * len
