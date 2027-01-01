@@ -211,16 +211,16 @@ UI::Any Core::generateMenus() {
       UI::Loop<MeasureRate>{"Watch Rate", kSettings.mTouch.mRate[1]},
     }},
     UI::Menu{"Bluetooth", {
+      UI::Optional{[]{ return kSettings.mBle.mPeer.has_value(); },
+        UI::Action{"Sync now", [&]{ syncPhone(); }}},
       // One entry: pairing again starts from a clean state on both sides
       kSettings.mBle.mPeer
-        ? UI::Action{"Forget phone", [&]{
+        ? UI::Any{UI::Confirm{"Forget phone", [&]{
             Ble::forget();
             kSettings.mUi.popup("Phone\nforgotten\nForget the\nwatch in the\napp as well");
             regenerateMenus();
-          }}
-        : UI::Action{"Pair phone", [&]{ pairPhone(); }},
-      UI::Optional{[]{ return kSettings.mBle.mPeer.has_value(); },
-        UI::Action{"Sync now", [&]{ syncPhone(); }}},
+          }}}
+        : UI::Any{UI::Action{"Pair phone", [&]{ pairPhone(); }}},
       UI::Loop<SyncEvery>{"Auto", kSettings.mBle.mEvery},
       UI::Text{[&]{ return bleStatus(mTime); }},
     }},

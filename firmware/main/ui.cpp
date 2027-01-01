@@ -109,6 +109,9 @@ void Sub::button_menu() const {
         if (captureInput) {
             // Increase depth and let the sub handle it
             ui.mState[ui.mDepth++] = index();
+            // The state of a level outlives the menu that used it: it could be on YES
+            if constexpr (std::is_same_v<std::decay_t<decltype(e)>, Confirm>)
+                ui.mState[ui.mDepth] = 0;
         } else if constexpr (has_button<decltype(e)>::value) {
             e.button(Touch::MENU);
         } else if constexpr (has_button_menu<decltype(e)>::value) {
@@ -152,20 +155,38 @@ Optional::Optional(std::function<bool()> visible, Any item)
 std::string Optional::name() const { return nameOf(mSub[0]); }
 const Any& Optional::ref() const { return refOf(mSub[0]); }
 
+namespace {
+    void renderItems(Display& mDisplay, const Sub& menu) {
+        const auto& items = menu.items;
+        const auto ind = menu.index();
+        for(auto i = 0; i < items.size(); i++) {
+            if (!visible(items[i]))
+                continue;
+            if (i == ind) {
+                mDisplay.setTextColor(0, 1);
+            } else {
+                mDisplay.setTextColor(1, 0);
+            }
+            mDisplay.println(nameOf(items[i]).c_str());
+        }
+    }
+}
+
 void Menu::render(Display& mDisplay) const {
     renderHeader(mDisplay, baseName);
-    
-    const auto ind = index();
-    for(auto i = 0; i < items.size(); i++) {
-        if (!visible(items[i]))
-            continue;
-        if (i == ind) {
-            mDisplay.setTextColor(0, 1);
-        } else {
-            mDisplay.setTextColor(1, 0);
-        }
-        mDisplay.println(nameOf(items[i]).c_str());
-    }
+    renderItems(mDisplay, *this);
+}
+
+Confirm::Confirm(std::string baseName, std::function<void()> action)
+    : Menu{std::move(baseName), {
+        Action{"NO", []{ ui.mDepth--; }},
+        // Leaves first: the action may regenerate the menus, this one included
+        Action{"YES", [action = std::move(action)]{ ui.mDepth--; action(); }},
+    }} {}
+void Confirm::render(Display& mDisplay) const {
+    renderHeader(mDisplay, baseName);
+    mDisplay.println("Are you sure?\n");
+    renderItems(mDisplay, *this);
 }
 
 void Number::render(Display& mDisplay) const {

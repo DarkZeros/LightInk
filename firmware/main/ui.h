@@ -223,6 +223,7 @@ struct BatteryGraph : public Name {
 
 class Sub;
 class Menu;
+class Confirm;
 class Optional;
 class Indent;
 
@@ -233,6 +234,7 @@ using Any = std::variant<
     AlarmEdit,
     BatteryGraph,
     Menu,
+    Confirm,
     Sub,
     Action,
     Loop<DisplayMode>,
@@ -281,6 +283,14 @@ struct Sub : public Name {
 };
 
 struct Menu : public Sub {
+    void render(Display&) const;
+};
+
+// Asks before an action that can't be undone. Always opens on NO, and both answers go
+// back to the menu it is in
+struct Confirm : public Menu {
+    Confirm(std::string baseName, std::function<void()> action);
+
     void render(Display&) const;
 };
 
