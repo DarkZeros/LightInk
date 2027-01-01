@@ -79,10 +79,10 @@ constexpr Setting kAll[] = {
     NUM(5, Kind::Int, kApp, "Clock", "Last hour", mHourly.mLast, 0, 24),
 
     LIST(10, kApp, "Watchface", "Style", mWatchface.mType, kWatchfaces),
-    BOOL(11, kApp, "Watchface", "Battery %", mWatchface.mConfig.mBattery),
-    BOOL(12, kApp, "Watchface", "Moon phases", mWatchface.mConfig.mMoon),
-    BOOL(13, kApp, "Watchface", "Sunrise/sunset", mWatchface.mConfig.mSun),
-    BOOL(14, kApp, "Watchface", "Tides", mWatchface.mConfig.mTides),
+    BOOL(11, kApp, "Watchface", "Default: battery %", mWatchface.mDefault.mBattery),
+    BOOL(12, kApp, "Watchface", "Default: moon phases", mWatchface.mDefault.mMoon),
+    BOOL(13, kApp, "Watchface", "Default: sunrise/sunset", mWatchface.mDefault.mSun),
+    BOOL(14, kApp, "Watchface", "Default: tides", mWatchface.mDefault.mTides),
     BOOL(15, kApp, "Watchface", "Debug mode", mWatchface.mDebug),
 
     BOOL(20, kApp, "Display", "Invert", mDisplay.mInvert),

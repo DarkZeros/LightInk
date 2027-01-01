@@ -13,4 +13,7 @@ class DefaultWatchface : public Watchface {
 
   // Can optionally implement Other element drawing based & return vect of rect
   std::vector<Rect> render() override;
+
+public:
+  static std::vector<UI::Any> menu(WatchfaceSettings& settings);
 };

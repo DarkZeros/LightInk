@@ -180,16 +180,7 @@ UI::Any Core::generateMenus() {
         regenerateMenus();
       }},
     }},
-    UI::Menu{"Watchface", {
-      UI::Loop<uint8_t>{"Style", kSettings.mWatchface.mType, 3},
-
-      UI::Bool{"DEBUG MODE", kSettings.mWatchface.mDebug},
-
-      UI::Bool{"Show Battery %", kSettings.mWatchface.mConfig.mBattery},
-      UI::Bool{"Moon Phases", kSettings.mWatchface.mConfig.mMoon},
-      UI::Bool{"Sunset/Sunrise", kSettings.mWatchface.mConfig.mSun},
-      UI::Bool{"Tides", kSettings.mWatchface.mConfig.mTides},
-    }},
+    Watchface::menu(kSettings.mWatchface),
     UI::Menu{"Display", {
       UI::Bool{"Invert", kSettings.mDisplay.mInvert },
       UI::Bool{"Border", kSettings.mDisplay.mDarkBorder },

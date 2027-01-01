@@ -1,6 +1,21 @@
 #include "core.h"
 #include "settings.h"
 #include "watchface.h"
+#include "watchface_default.h"
+
+// A watchface with options has a static menu() with their entries, in its own file
+UI::Any Watchface::menu(WatchfaceSettings& settings) {
+  std::vector<UI::Any> items{
+    UI::Loop<uint8_t>{"Style", settings.mType, 3},
+    UI::Bool{"DEBUG MODE", settings.mDebug},
+  };
+  const auto add = [&](uint8_t type, std::vector<UI::Any> options) {
+    for (auto& option : options)
+      items.push_back(UI::Optional{[&settings, type]{ return settings.mType == type; }, std::move(option)});
+  };
+  add(0, DefaultWatchface::menu(settings));
+  return UI::Menu{"Watchface", std::move(items)};
+}
 
 void Watchface::updateCache() {
   auto& cache = mSettings.mWatchface.mCache;

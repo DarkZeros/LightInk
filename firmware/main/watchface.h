@@ -57,13 +57,14 @@ struct WatchfaceSettings {
         uint8_t mStore[128]{}; // Scratch data the Watchfaces want to store
     } mLastDraw;
 
+    // The options of each watchface, its menu() shows them. Here because they live in RTC
+    // memory with the rest: one not in use keeps its options
     struct {
-        // TODO Move me inside watchface belonging to
         bool mBattery {true};
         bool mMoon {true};
         bool mSun {true};
         bool mTides {false};
-    } mConfig;
+    } mDefault;
 };
 
 class Core;
@@ -106,6 +107,9 @@ public:
     , mCore(core)
     , mDisplay(display)
     {}
+
+    // The Watchface menu: the common entries, then the ones of the style in use
+    static UI::Any menu(WatchfaceSettings& settings);
 
     void draw();
     void updateCache();

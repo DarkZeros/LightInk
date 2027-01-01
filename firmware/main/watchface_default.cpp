@@ -40,10 +40,20 @@ double getIlluminatedFractionOfMoon(uint64_t t){
 }
 } // namespace
 
+std::vector<UI::Any> DefaultWatchface::menu(WatchfaceSettings& settings) {
+  auto& config = settings.mDefault;
+  return {
+    UI::Bool{"Show Battery %", config.mBattery},
+    UI::Bool{"Moon Phases", config.mMoon},
+    UI::Bool{"Sunset/Sunrise", config.mSun},
+    UI::Bool{"Tides", config.mTides},
+  };
+}
+
 std::vector<Rect> DefaultWatchface::render() {
   std::vector<Rect> rects;
 
-  const auto& config = mSettings.mWatchface.mConfig;
+  const auto& config = mSettings.mWatchface.mDefault;
   const auto& mTime = mCore.mTime;
   const auto& mNow = mCore.mNow;
   const auto& mBattery = mCore.mBattery;
