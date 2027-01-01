@@ -120,6 +120,50 @@ class ProtocolTest {
         assertEquals(mapOf(71 to alarm), s.alarms)
     }
 
+    // 51.4384, -0.5118 set in the app, as firmware/main/location.h has it
+    private val locationBytes = le32(514384) + le32(-5118) + bytes(4, 0, 0, 0)
+    private val location = Location.of(51.438412, -0.511787)
+
+    @Test
+    fun locationAndPhoneTimeTravel() {
+        assertArrayEquals(locationBytes, location.encode())
+        assertArrayEquals(
+            bytes(2, 9, 0) + bytes(20, 4) + le32(1) + bytes(7, 12) + locationBytes +
+                bytes(241, 8) + le32(1_800_000_000) + bytes(0xE7, 0x03) + bytes(0xC4, 0xFF),
+            Protocol.pending(9, mapOf(20 to 1), location = location, time = Protocol.PhoneTime(1_800_000_000_999, -60)),
+        )
+        val head = bytes(2, 0) + ByteArray(18) + bytes(4, 1, 8)
+        val s = Protocol.parseState(head + bytes(7, 12) + locationBytes)
+        assertEquals(mapOf(4 to 8), s.values)
+        assertEquals(location, s.location)
+        assertEquals(null, Protocol.parseState(head).location)
+        assertEquals(null, Location.decode(locationBytes.clone().also { it[8] = 5 }))
+    }
+
+    @Test
+    fun typedLocation() {
+        assertEquals("51.4384, -0.5118", location.text)
+        assertEquals(-0.5118, Location.parse(" −0,5118 ", 180)!!, 0.0)
+        assertEquals(null, Location.parse("90.1", 90))
+        assertEquals(null, Location.parse("NaN", 90))
+        assertEquals(null, Location.parse("", 90))
+        assertEquals("51.4384" to "-0.5118", Location.splitPair("51.4384, -0.5118"))
+        assertEquals(null, Location.splitPair("51,4384"))
+    }
+
+    @Test
+    fun followsThePhonesZone() {
+        val s = WatchState(
+            token = 1, settings = listOf(Protocol.Setting(1, Protocol.Kind.TZ_MINUTES, "G", "N", -720, 840, emptyList())),
+            values = mapOf(1 to 60, 8 to 1), phoneZone = 60,
+        )
+        assertEquals(0, s.advertisementFlags())
+        assertEquals(Protocol.FLAG_PENDING, s.copy(phoneZone = 120).advertisementFlags())
+        // Not followed, or switched off in the app and not on the watch yet
+        assertEquals(0, s.copy(phoneZone = 120, values = mapOf(1 to 60, 8 to 0)).advertisementFlags())
+        assertEquals(false, s.copy(pending = mapOf(8 to Pending(0, 1))).fromPhone)
+    }
+
     @Test
     fun asksForAlarmsItNeverGot() {
         fun setting(id: Int, kind: Protocol.Kind) = Protocol.Setting(id, kind, "G", "N", 0, 1, emptyList())

@@ -63,6 +63,7 @@ using Field = std::remove_cvref_t<T>;
                                          sizeof(kSettings.field)); }, Alarm::valid}
 
 static_assert(std::is_trivially_copyable_v<decltype(Settings::mAlarms)>);
+static_assert(std::is_trivially_copyable_v<Location>);
 static_assert(std::is_trivially_copyable_v<decltype(TouchSettings::mMap)>);
 
 bool allBelow(std::span<const uint8_t> d, uint8_t limit) {
@@ -71,7 +72,11 @@ bool allBelow(std::span<const uint8_t> d, uint8_t limit) {
 
 constexpr Setting kAll[] = {
     // Shown in the app
-    NUM(1, Kind::TzMinutes, kApp, "Clock", "Time zone", mTime.mMinutesWest, -12 * 60, 14 * 60),
+    BOOL(kFromPhoneId, kApp, "Clock", "Use the phone's time", mTime.mFromPhone),
+    NUM(kTimeZoneId, Kind::TzMinutes, kApp, "Clock", "Time zone", mTime.mMinutesWest, -12 * 60, 14 * 60),
+    Setting{7, Kind::Location, kApp, "Clock", "Location", 0, 0, {}, sizeof(Location), nullptr, nullptr,
+        []() { return std::span<uint8_t>(reinterpret_cast<uint8_t*>(&kSettings.mLocation),
+                                         sizeof(Location)); }, Location::valid},
     BOOL(2, kApp, "Clock", "Hour beep", mHourly.mBeep),
     ENUM(6, kApp, "Clock", "Beep sound", mHourly.mSound),
     BOOL(3, kApp, "Clock", "Hour vibration", mHourly.mVib),
@@ -118,7 +123,7 @@ constexpr Setting kAll[] = {
     ENUM(61, 0, "", "Menu touch cycles", mTouch.mCycles[0]),
     ENUM(62, 0, "", "Watchface touch cycles", mTouch.mCycles[1]),
     BLOB(63, "Touch pad map", mTouch.mMap, [](std::span<const uint8_t> d) { return allBelow(d, 4); }),
-    // 64 to 67 were used, don't take them again
+    // 64 to 67 were used, don't take them again. 241 is the phone's time (ble.cpp)
 };
 
 #undef NUM
@@ -250,6 +255,15 @@ std::vector<uint8_t> values(Scope scope) {
     return out;
 }
 
+std::span<const uint8_t> record(std::span<const uint8_t> records, uint8_t id) {
+    std::span<const uint8_t> out;
+    forEach(records, [&](uint8_t i, std::span<const uint8_t> data) {
+        if (i == id)
+            out = data;
+    });
+    return out;
+}
+
 void overlay(std::vector<uint8_t>& values, std::span<const uint8_t> changes) {
     forEach(changes, [&](uint8_t id, std::span<const uint8_t> data) {
         const auto* s = find(id);
@@ -284,7 +298,7 @@ bool apply(std::span<const uint8_t> records, Scope scope) {
                 std::copy(value.begin(), value.end(), bytes.begin());
                 changed = true;
                 if (scope == Scope::App)
-                    kSettings.mStore.mLastCheck = 0; // Alarms are saved right away
+                    kSettings.mStore.mLastCheck = 0; // Alarms and the location are saved right away
             }
             return;
         }

@@ -103,6 +103,11 @@ constexpr int64_t kStepUs = 2'000'000;      // Any single GATT step
 // Connect even with nothing new, so the app sees the watch (battery) once a day
 constexpr time_t kRefreshEvery = 24 * 3600;
 
+// Record in PENDING with the phone's clock, not a setting: UTC seconds u32, ms u16, time
+// zone in minutes i16
+constexpr uint8_t kPhoneTimeId = 241;
+constexpr time_t kClockSet = 1704067200; // 2024: a phone before that isn't right either
+
 constexpr const char* kPeerKey = "ble_peer";
 
 enum : EventBits_t {
@@ -125,6 +130,7 @@ void savePeer(const std::optional<BlePeer>& peer) {
         Storage::erase(kPeerKey);
 }
 
+constexpr uint16_t get16(const uint8_t* p) { return p[0] | p[1] << 8; }
 constexpr uint32_t get32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 void put16(std::vector<uint8_t>& v, uint16_t x) { v.push_back(x); v.push_back(x >> 8); }
 void put32(std::vector<uint8_t>& v, uint32_t x) { put16(v, x); put16(v, x >> 16); }
@@ -160,6 +166,7 @@ struct Session {
     bool mFound {false};
     bool mValuesSent {false}, mSchemaSent {false};
     std::vector<uint8_t> mChanges; // From the app, applied by the caller
+    std::optional<int64_t> mClock; // The phone's: UTC us when esp_timer was 0
     std::optional<BlePeer> mNewPeer;
     // Timing, ms from start (for the log)
     int mTNvs {-1}, mTInit {-1}, mTSynced {-1}, mTScan {-1}, mTFound {-1}, mTConnected {-1};
@@ -199,6 +206,7 @@ private:
     const char* mStep {"start"}; // Where the session is, for the log when it fails
     uint16_t mSvcStart {0}, mSvcEnd {0};
     std::vector<uint8_t> mRead;
+    int64_t mReadUs {0}; // When its first piece came
 
     static inline Session* sActive {nullptr};
 
@@ -423,6 +431,8 @@ private:
             if (err->status == 0 && attr) {
                 const auto len = OS_MBUF_PKTLEN(attr->om);
                 const auto at = s.mRead.size();
+                if (!at)
+                    s.mReadUs = esp_timer_get_time();
                 s.mRead.resize(at + len);
                 os_mbuf_copydata(attr->om, 0, len, s.mRead.data() + at);
             } else if (err->status != 0) {
@@ -501,6 +511,22 @@ private:
         p.mAuthenticated = sec.authenticated;
         mPeer = mNewPeer;
         return true;
+    }
+
+    bool fromPhone() const { // With the app's changes, once they are in
+        const auto on = SettingsTable::record(mValues, SettingsTable::kFromPhoneId);
+        return !on.empty() && on[0];
+    }
+
+    // The phone's clock, if the watch follows it. Its time zone goes with the changes
+    void takePhoneTime() {
+        const auto time = SettingsTable::record(mChanges, kPhoneTimeId);
+        if (!fromPhone() || time.size() != 8 || get32(time.data()) < kClockSet)
+            return;
+        mClock = get32(time.data()) * 1'000'000LL + get16(&time[4]) * 1000 - mReadUs;
+        const std::array<uint8_t, 4> zone{SettingsTable::kTimeZoneId, 2, time[6], time[7]};
+        mChanges.insert(mChanges.end(), zone.begin(), zone.end());
+        SettingsTable::overlay(mValues, zone);
     }
 
     std::vector<uint8_t> state(uint16_t ackRev) const {
@@ -624,7 +650,7 @@ private:
             return BleResult::Failed;
         mTHandles = ms();
         uint16_t ackRev = 0;
-        if (mAdvFlags & kPending) {
+        if ((mAdvFlags & kPending) || fromPhone()) { // The phone's time is always in it
             mStep = "read";
             if (!read(mHandles.mPending) || mRead.size() < 3 || mRead[0] != kProto)
                 return BleResult::Failed;
@@ -632,6 +658,7 @@ private:
             mChanges.assign(mRead.begin() + 3, mRead.end());
             // Send the values as they will be once applied
             SettingsTable::overlay(mValues, mChanges);
+            takePhoneTime();
             mTRead = ms();
         }
         if (mSendSchema || (mAdvFlags & kWantSchema)) {
@@ -712,6 +739,12 @@ void prepare(Session& s) {
 // Back in the caller's task: record the outcome, apply the app's changes
 bool commit(Session& s) {
     auto& ble = kSettings.mBle;
+    time_t now = s.mNow;
+    if (s.mClock) {
+        const int64_t us = *s.mClock + esp_timer_get_time();
+        now = us / 1'000'000;
+        Time(kSettings.mTime).setTime(timeval{.tv_sec = now, .tv_usec = suseconds_t(us % 1'000'000)});
+    }
     if (s.mMode == Mode::Pair) {
         // A failed attempt leaves the old pairing as it was
         if (!s.mNewPeer || s.mResult != BleResult::Synced)
@@ -722,9 +755,9 @@ bool commit(Session& s) {
         ble.mPeer = s.mNewPeer;
         savePeer(ble.mPeer);
     }
-    ble.mLastTry = s.mNow;
+    ble.mLastTry = now;
     if (s.mFound)
-        ble.mLastSeen = s.mNow;
+        ble.mLastSeen = now;
     ble.mResult = s.mResult;
     ble.mHandles = s.mHandles;
     const bool changed = SettingsTable::apply(s.mChanges, SettingsTable::Scope::App);
@@ -733,7 +766,7 @@ bool commit(Session& s) {
     if (s.mSchemaSent)
         ble.mSentSchema = s.mSchemaHash;
     if (s.mResult == BleResult::Synced)
-        ble.mLastSync = s.mNow;
+        ble.mLastSync = now;
     return changed;
 }
 

@@ -21,6 +21,7 @@ struct TimeSettings {
     uint32_t mCalibration{kDefaultCalibration};
 
     int16_t mMinutesWest{0};
+    bool mFromPhone{false}; // Clock and time zone follow the phone, set by Ble
     std::optional<TimeSync> mSync;
 };
 

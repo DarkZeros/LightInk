@@ -25,7 +25,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 object Permissions {
-    /** Advertising and the GATT server. No location: the phone never scans. */
+    /** Advertising and the GATT server. No location: the phone never scans,
+     *  and it is asked for only when the user wants to send it (LocationUi.kt). */
     val required: Array<String> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         arrayOf(Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT)
     } else {

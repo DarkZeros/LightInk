@@ -6,10 +6,15 @@ import android.util.Base64
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.TimeZone
 
 /** A change made in the app that the watch hasn't picked up yet. */
 data class Pending(val value: Int, val rev: Int)
 data class PendingAlarm(val alarm: Alarm, val rev: Int)
+data class PendingLocation(val location: Location, val rev: Int)
+
+/** The phone's time zone now, in minutes. */
+fun phoneZone(): Int = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
 
 data class WatchState(
     val token: Long = 0, // Picked by the watch when pairing, 0 = not paired
@@ -21,6 +26,8 @@ data class WatchState(
     val pending: Map<Int, Pending> = emptyMap(),
     val alarms: Map<Int, Alarm> = emptyMap(), // The same for the alarms
     val pendingAlarms: Map<Int, PendingAlarm> = emptyMap(),
+    val location: Location? = null,
+    val pendingLocation: PendingLocation? = null,
     val rev: Int = 0,
     val lastSync: Long = 0, // ms since epoch
     val lastSeen: Long = 0, // The watch connected, whether the sync then worked or not
@@ -33,6 +40,7 @@ data class WatchState(
     val alwaysReachable: Boolean = true,
     val pairingAddress: String? = null, // Watch seen while pairing, its bond may be left over
     // Not saved
+    val phoneZone: Int = phoneZone(),
     val pairing: Boolean = false,
     val codeRequested: Boolean = false, // Android asked for the pairing code, the app shows a pad
     val connected: Boolean = false,
@@ -44,16 +52,25 @@ data class WatchState(
     fun value(id: Int): Int? = pending[id]?.value ?: values[id]
     fun alarm(id: Int): Alarm? = pendingAlarms[id]?.alarm ?: alarms[id]
 
-    val pendingCount get() = pending.size + pendingAlarms.size
-    fun isPending(id: Int) = id in pending || id in pendingAlarms
+    fun location(): Location? = pendingLocation?.location ?: location
+
+    val pendingCount get() = pending.size + pendingAlarms.size + if (pendingLocation != null) 1 else 0
+    fun isPending(id: Int) =
+        id in pending || id in pendingAlarms || (id == Protocol.ID_LOCATION && pendingLocation != null)
+
+    /** The watch takes the phone's time and time zone whenever it connects. */
+    val fromPhone get() = value(Protocol.ID_FROM_PHONE) == 1
 
     fun advertisementFlags(): Int {
         if (pairing) return Protocol.FLAG_PAIRING
         var flags = 0
-        if (pendingCount > 0) flags = flags or Protocol.FLAG_PENDING
+        // The phone's time zone changed: the watch reads it with the phone's time
+        val zoneMoved = fromPhone && values[Protocol.ID_TIME_ZONE] != phoneZone
+        if (pendingCount > 0 || zoneMoved) flags = flags or Protocol.FLAG_PENDING
         // No alarms yet: the app was updated from one that didn't know them
         val noAlarms = alarms.isEmpty() && settings.any { it.kind == Protocol.Kind.ALARM }
-        if (values.isEmpty() || noAlarms) flags = flags or Protocol.FLAG_WANT_STATE
+        val noLocation = location == null && settings.any { it.kind == Protocol.Kind.LOCATION }
+        if (values.isEmpty() || noAlarms || noLocation) flags = flags or Protocol.FLAG_WANT_STATE
         if (settings.isEmpty() || wantSchema) flags = flags or Protocol.FLAG_WANT_SCHEMA
         return flags
     }
@@ -109,10 +126,21 @@ object WatchStore {
         }
     }
 
+    fun setLocation(location: Location) = update { s ->
+        if (location.samePlace(s.location) && s.location?.source == Location.Source.APP) {
+            s.copy(pendingLocation = null)
+        } else {
+            val rev = nextRev(s)
+            s.copy(pendingLocation = PendingLocation(location, rev), rev = rev)
+        }
+    }
+
     // The wire counter is 16 bits
     private fun nextRev(s: WatchState) = if (s.rev >= 0xFFF0 && s.pendingCount == 0) 1 else s.rev + 1
 
-    fun discardPending() = update { it.copy(pending = emptyMap(), pendingAlarms = emptyMap()) }
+    fun discardPending() = update {
+        it.copy(pending = emptyMap(), pendingAlarms = emptyMap(), pendingLocation = null)
+    }
 
     fun startPairing() = update { it.copy(pairing = true, pairingAddress = null) }
 
@@ -141,13 +169,22 @@ object WatchStore {
     fun setBluetoothProblem(problem: String?) =
         update(save = false) { it.copy(bluetoothProblem = problem) }
 
-    /** Value of the PENDING characteristic. */
+    /** The phone may have moved to another time zone, or to summer time. */
+    fun updateZone() = update(save = false) { it.copy(phoneZone = phoneZone()) }
+
+    /** Value of the PENDING characteristic. Always with the phone's time, the watch takes it
+     *  if it's set to. */
     fun pendingPayload(): ByteArray {
         val s = _state.value
+        val time = Protocol.PhoneTime(System.currentTimeMillis(), phoneZone())
+        // Changes left from before aren't for the watch being paired
+        if (s.pairing) return Protocol.pending(0, emptyMap(), time = time)
         return Protocol.pending(
             s.rev and 0xFFFF,
             s.pending.mapValues { it.value.value },
             s.pendingAlarms.mapValues { it.value.alarm },
+            s.pendingLocation?.location,
+            time,
         )
     }
 
@@ -172,6 +209,7 @@ object WatchStore {
             val pending = if (justPaired) emptyMap() else s.pending.filterValues { it.rev > st.ackRev }
             val pendingAlarms =
                 if (justPaired) emptyMap() else s.pendingAlarms.filterValues { it.rev > st.ackRev }
+            val pendingLocation = s.pendingLocation?.takeIf { !justPaired && it.rev > st.ackRev }
             val (hash, want) = when {
                 schemaFresh -> st.schemaHash to false
                 st.schemaHash != s.schemaHash -> s.schemaHash to true // Firmware changed
@@ -185,6 +223,8 @@ object WatchStore {
                 pending = pending,
                 alarms = st.alarms,
                 pendingAlarms = pendingAlarms,
+                location = st.location,
+                pendingLocation = pendingLocation,
                 schemaHash = hash,
                 wantSchema = want,
                 lastSync = now,
@@ -217,6 +257,8 @@ object WatchStore {
                 .mapValues { Pending(it.value.first, it.value.second) },
             alarms = decodeAlarms(prefs.getString("alarms", "")!!).mapValues { it.value.alarm },
             pendingAlarms = decodeAlarms(prefs.getString("pendingAlarms", "")!!),
+            location = decodeLocation(prefs.getString("location", "")!!)?.location,
+            pendingLocation = decodeLocation(prefs.getString("pendingLocation", "")!!),
             rev = prefs.getInt("rev", 0),
             lastSync = prefs.getLong("lastSync", 0),
             // Saved by an app from before it was kept: the last sync is the best guess
@@ -239,10 +281,12 @@ object WatchStore {
             .putString("pending", s.pending.entries.joinToString(",") {
                 "${it.key}:${it.value.value}:${it.value.rev}"
             })
-            .putString("alarms", s.alarms.entries.joinToString(",") { "${it.key}:${hex(it.value)}:0" })
+            .putString("alarms", s.alarms.entries.joinToString(",") { "${it.key}:${hex(it.value.encode())}:0" })
             .putString("pendingAlarms", s.pendingAlarms.entries.joinToString(",") {
-                "${it.key}:${hex(it.value.alarm)}:${it.value.rev}"
+                "${it.key}:${hex(it.value.alarm.encode())}:${it.value.rev}"
             })
+            .putString("location", s.location?.let { "${hex(it.encode())}:0" } ?: "")
+            .putString("pendingLocation", s.pendingLocation?.let { "${hex(it.location.encode())}:${it.rev}" } ?: "")
             .putInt("rev", s.rev)
             .putLong("lastSync", s.lastSync)
             .putLong("lastSeen", s.lastSeen)
@@ -255,14 +299,21 @@ object WatchStore {
         edit.apply()
     }
 
-    private fun hex(alarm: Alarm) = alarm.encode().joinToString("") { "%02x".format(it) }
+    private fun hex(data: ByteArray) = data.joinToString("") { "%02x".format(it) }
+    private fun unhex(text: String) =
+        text.chunked(2).mapNotNull { it.toIntOrNull(16)?.toByte() }.toByteArray()
+
+    /** "hex:rev" */
+    private fun decodeLocation(text: String): PendingLocation? {
+        val p = text.split(':')
+        return Location.decode(unhex(p[0]))?.let { PendingLocation(it, p.getOrNull(1)?.toIntOrNull() ?: 0) }
+    }
 
     /** "id:hex:rev,..." */
     private fun decodeAlarms(text: String): Map<Int, PendingAlarm> =
         text.split(',').filter { it.isNotBlank() }.mapNotNull { item ->
             val p = item.split(':')
-            val bytes = p.getOrNull(1)?.chunked(2)?.mapNotNull { it.toIntOrNull(16)?.toByte() }
-            val alarm = bytes?.let { Alarm.decode(it.toByteArray()) }
+            val alarm = p.getOrNull(1)?.let { Alarm.decode(unhex(it)) }
             val id = p[0].toIntOrNull()
             if (id != null && alarm != null) id to PendingAlarm(alarm, p.getOrNull(2)?.toIntOrNull() ?: 0) else null
         }.toMap()

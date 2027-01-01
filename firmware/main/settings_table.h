@@ -29,6 +29,7 @@ enum class Kind : uint8_t {
     TzMinutes, // Int in minutes, the app shows it as a UTC offset
     Blob,      // Raw bytes of a small struct, stored only
     Alarm,     // Raw bytes of an Alarm, the options are its sounds
+    Location,  // Raw bytes of a Location
 };
 
 enum Flags : uint8_t {
@@ -59,6 +60,10 @@ struct Setting {
     int32_t clamp(int32_t v) const { return v < mMin ? mMin : v > mMax ? mMax : v; }
 };
 
+// Entries the sync itself reads or writes (ble.cpp)
+constexpr uint8_t kTimeZoneId = 1;
+constexpr uint8_t kFromPhoneId = 8;
+
 std::span<const Setting> all();
 
 // Schema of the app entries, and a hash of any blob (CRC-32)
@@ -67,6 +72,9 @@ uint32_t hash(std::span<const uint8_t> data);
 
 // Records of the current values
 std::vector<uint8_t> values(Scope scope);
+
+// Data of the record with this id, empty if there is none
+std::span<const uint8_t> record(std::span<const uint8_t> records, uint8_t id);
 
 // Applies `changes` records to a values(App) blob as apply() would, without touching
 // kSettings. App entries only

@@ -69,7 +69,7 @@ import com.lightink.companion.Protocol
 import com.lightink.companion.WatchState
 import com.lightink.companion.WatchStore
 import kotlinx.coroutines.delay
-import java.util.TimeZone
+import com.lightink.companion.phoneZone
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -355,17 +355,37 @@ private fun SettingsCard(state: WatchState, settings: List<Protocol.Setting>) {
     Card(Modifier.fillMaxWidth()) {
         settings.forEachIndexed { i, setting ->
             if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-            if (setting.kind == Protocol.Kind.ALARM) AlarmRow(state, setting)
-            else SettingRow(setting, state.value(setting.id), pending = setting.id in state.pending)
+            when (setting.kind) {
+                Protocol.Kind.ALARM -> AlarmRow(state, setting)
+                Protocol.Kind.LOCATION -> LocationRow(state, setting)
+                else -> SettingRow(
+                    setting, state.value(setting.id), pending = setting.id in state.pending,
+                    fromPhone = state.fromPhone,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun SettingRow(setting: Protocol.Setting, value: Int?, pending: Boolean) {
+private fun SettingRow(setting: Protocol.Setting, value: Int?, pending: Boolean, fromPhone: Boolean) {
     val v = value ?: setting.min
     val set = { n: Int -> WatchStore.setValue(setting, n) }
     val supporting: (@Composable () -> Unit)? = when {
+        setting.id == Protocol.ID_FROM_PHONE -> {
+            {
+                Column {
+                    if (pending) Text("Waiting for the watch", color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "The watch sets its clock and time zone from the phone each time it " +
+                            "connects, at least once a day while Auto sync is on."
+                    )
+                }
+            }
+        }
+        setting.kind == Protocol.Kind.TZ_MINUTES && fromPhone -> {
+            { Text("Follows the phone") }
+        }
         setting.kind == Protocol.Kind.TZ_MINUTES -> {
             { TimeZoneHint(v, pending, onUsePhone = set) }
         }
@@ -383,9 +403,12 @@ private fun SettingRow(setting: Protocol.Setting, value: Int?, pending: Boolean)
                 Protocol.Kind.BOOL -> Switch(checked = v != 0, onCheckedChange = { set(if (it) 1 else 0) })
                 Protocol.Kind.ENUM -> EnumPicker(setting, v, set)
                 Protocol.Kind.INT -> Stepper(v.toString(), { set(v - 1) }, { set(v + 1) })
-                Protocol.Kind.TZ_MINUTES -> Stepper(utcOffset(v), { set(v - 15) }, { set(v + 15) })
+                Protocol.Kind.TZ_MINUTES ->
+                    if (fromPhone) Text(utcOffset(phoneZone()), style = MaterialTheme.typography.bodyLarge)
+                    else Stepper(utcOffset(v), { set(v - 15) }, { set(v + 15) })
                 Protocol.Kind.BLOB -> {} // Stored on the watch only, never in the schema
                 Protocol.Kind.ALARM -> {} // AlarmRow
+                Protocol.Kind.LOCATION -> {} // LocationRow
             }
         },
     )
@@ -393,7 +416,7 @@ private fun SettingRow(setting: Protocol.Setting, value: Int?, pending: Boolean)
 
 @Composable
 private fun TimeZoneHint(value: Int, pending: Boolean, onUsePhone: (Int) -> Unit) {
-    val phone = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
+    val phone = phoneZone()
     Column {
         if (pending) Text("Waiting for the watch", color = MaterialTheme.colorScheme.primary)
         if (phone != value) {

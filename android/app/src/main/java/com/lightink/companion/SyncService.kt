@@ -79,6 +79,10 @@ class SyncService : Service() {
             this, bluetoothState, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        // The watch may follow the phone's time zone. Android doesn't announce summer time:
+        // turning on the screen checks it
+        val zone = IntentFilter(Intent.ACTION_TIMEZONE_CHANGED).apply { addAction(Intent.ACTION_SCREEN_ON) }
+        ContextCompat.registerReceiver(this, zoneChecks, zone, ContextCompat.RECEIVER_NOT_EXPORTED)
         // Before the system's pairing dialog (priority 0): the app asks for the code
         val pairing = IntentFilter().apply {
             addAction(BluetoothDevice.ACTION_PAIRING_REQUEST)
@@ -98,6 +102,7 @@ class SyncService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        WatchStore.updateZone()
         refresh()
         // Restarted by the system only while it has something to deliver
         return if (notice(WatchStore.state.value) != null) START_STICKY else START_NOT_STICKY
@@ -105,6 +110,7 @@ class SyncService : Service() {
 
     override fun onDestroy() {
         unregisterReceiver(bluetoothState)
+        unregisterReceiver(zoneChecks)
         unregisterReceiver(pairingRequests)
         PairingCode.device = null
         WatchStore.setCodeRequested(false)
@@ -112,6 +118,10 @@ class SyncService : Service() {
         WatchStore.setConnected(false)
         scope.cancel()
         super.onDestroy()
+    }
+
+    private val zoneChecks = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = WatchStore.updateZone()
     }
 
     private val bluetoothState = object : BroadcastReceiver() {

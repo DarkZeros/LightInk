@@ -5,6 +5,7 @@
 #include "battery.h"
 #include "beep.h"
 #include "ble.h"
+#include "location.h"
 #include "time.h"
 #include "touch.h"
 #include "watchface.h"
@@ -26,6 +27,7 @@ struct Settings {
 
     UiSettings mUi;
     TimeSettings mTime;
+    Location mLocation;
     TouchSettings mTouch;
     BatterySettings mBattery;
     BatteryHistory mBatteryHistory;
