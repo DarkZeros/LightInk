@@ -20,4 +20,7 @@ class PapierWatchface : public Watchface {
 
   void drawGlyph(uint8_t glyph, int x);
   void drawSmall(const char* text, int y, int spacing);
+
+public:
+  static std::vector<UI::Any> menu(WatchfaceSettings& settings);
 };

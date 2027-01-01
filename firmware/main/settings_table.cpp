@@ -83,6 +83,7 @@ constexpr Setting kAll[] = {
     BOOL(12, kApp, "Watchface", "Default: moon phases", mWatchface.mDefault.mMoon),
     BOOL(13, kApp, "Watchface", "Default: sunrise/sunset", mWatchface.mDefault.mSun),
     BOOL(14, kApp, "Watchface", "Default: tides", mWatchface.mDefault.mTides),
+    BOOL(16, kApp, "Watchface", "Papier: battery icon", mWatchface.mPapier.mBattery),
     BOOL(15, kApp, "Watchface", "Debug mode", mWatchface.mDebug),
 
     BOOL(20, kApp, "Display", "Invert", mDisplay.mInvert),

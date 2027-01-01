@@ -4,6 +4,7 @@
 
 #include "fonts/Papier_Headline.h"
 
+#include <algorithm>
 #include <string_view>
 
 namespace {
@@ -31,7 +32,14 @@ constexpr Letter kLetters[] = {
   {'7',{31,1,2,4,8,8,8}}, {'8',{14,17,17,14,17,17,14}},
   {'9',{14,17,17,15,1,1,14}}, {'/',{1,1,2,4,8,16,16}}
 };
+
+// Battery icon, centered under the date: outline, tip, and a fill of up to kBatteryFill
+constexpr int kBatteryLeft = 89, kBatteryTop = 168, kBatteryFill = 16;
 } // namespace
+
+std::vector<UI::Any> PapierWatchface::menu(WatchfaceSettings& settings) {
+  return {UI::Bool{"Battery Icon", settings.mPapier.mBattery}};
+}
 
 // Draws a digit or the colon, 4/3 of its size in the table
 void PapierWatchface::drawGlyph(uint8_t glyph, int x) {
@@ -71,7 +79,7 @@ std::vector<Rect> PapierWatchface::render() {
   auto& last = mSettings.mWatchface.mLastDraw;
   const bool redraw = !last.mValid;
   struct Store {
-    uint8_t mHour{}, mMonth{}, mDay{};
+    uint8_t mHour{}, mMonth{}, mDay{}, mBattery{};
   };
   Store& store = *reinterpret_cast<Store*>(last.mStore);
   static_assert(sizeof(Store) < sizeof(last.mStore));
@@ -98,6 +106,19 @@ std::vector<Rect> PapierWatchface::render() {
     snprintf(date, sizeof(date), "%s %02u/%02u", kDays[mNow.Wday % 8], mNow.Day % 100u, mNow.Month % 100u);
     drawSmall(date, 148, 2);
     rects.emplace_back(69, 148, 61, 7);
+  }
+
+  // Updated by the full wakes, hourly at least. mLastDraw.mBattery stays at kNoBattery:
+  // the wake stub only knows the % text of DefaultWatchface
+  if (mSettings.mWatchface.mPapier.mBattery) {
+    const uint8_t fill = std::min((mCore.mBattery.mCurPercent * kBatteryFill + 500) / 1000, kBatteryFill);
+    if (redraw || store.mBattery != fill) {
+      store.mBattery = fill;
+      mDisplay.drawRect(kBatteryLeft, kBatteryTop, kBatteryFill + 4, 9, 1);
+      mDisplay.fillRect(kBatteryLeft + kBatteryFill + 4, kBatteryTop + 3, 2, 3, 1);
+      mDisplay.fillRect(kBatteryLeft + 2, kBatteryTop + 2, fill, 5, 1);
+      rects.emplace_back(kBatteryLeft, kBatteryTop, kBatteryFill + 6, 9);
+    }
   }
 
   return rects;

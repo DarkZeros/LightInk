@@ -65,6 +65,9 @@ struct WatchfaceSettings {
         bool mSun {true};
         bool mTides {false};
     } mDefault;
+    struct {
+        bool mBattery {false}; // Icon
+    } mPapier;
 };
 
 class Core;

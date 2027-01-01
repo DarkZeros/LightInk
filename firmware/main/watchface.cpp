@@ -2,6 +2,7 @@
 #include "settings.h"
 #include "watchface.h"
 #include "watchface_default.h"
+#include "watchface_papier.h"
 
 // A watchface with options has a static menu() with their entries, in its own file
 UI::Any Watchface::menu(WatchfaceSettings& settings) {
@@ -14,6 +15,7 @@ UI::Any Watchface::menu(WatchfaceSettings& settings) {
       items.push_back(UI::Optional{[&settings, type]{ return settings.mType == type; }, std::move(option)});
   };
   add(0, DefaultWatchface::menu(settings));
+  add(2, PapierWatchface::menu(settings));
   return UI::Menu{"Watchface", std::move(items)};
 }
 
