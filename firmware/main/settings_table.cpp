@@ -21,7 +21,7 @@ constexpr time_t kSaveEvery = 3600;
 // Debug: log loads (with a round trip check) and saves
 constexpr bool kLogStore = false;
 
-constexpr std::string_view kWatchfaces[] = {"Default", "Eclipse"};
+constexpr std::string_view kWatchfaces[] = {"Default", "Eclipse", "Papier"};
 
 template<typename T>
 using Field = std::remove_cvref_t<T>;

@@ -24,6 +24,7 @@
 
 #include "watchface_default.h"
 #include "watchface_eclipse.h"
+#include "watchface_papier.h"
 
 RTC_DATA_ATTR Settings kSettings;
 
@@ -394,8 +395,8 @@ void Core::draw() {
         switch(kSettings.mWatchface.mType) {
             case 0: default: DefaultWatchface(ARGS).draw(); break;
             case 1: EclipseWatchface(ARGS).draw(); break;
-            // case 2: break;
-            // case 3: break;
+            case 2: PapierWatchface(ARGS).draw(); break;
+            // case 3: break; // More faces: mCache.mType has 2 bits
         }
         #undef ARGS
         Light::off(); // Always turn off light exiting the Menus

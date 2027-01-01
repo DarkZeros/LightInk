@@ -181,7 +181,7 @@ UI::Any Core::generateMenus() {
       }},
     }},
     UI::Menu{"Watchface", {
-      UI::Loop<uint8_t>{"Style", kSettings.mWatchface.mType, 2},
+      UI::Loop<uint8_t>{"Style", kSettings.mWatchface.mType, 3},
 
       UI::Bool{"DEBUG MODE", kSettings.mWatchface.mDebug},
 
